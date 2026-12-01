@@ -106,17 +106,46 @@ end $$;
 
 -- 4. galaxia_resumen(): devuelve únicamente proyectos autorizados por proyecto_visible()
 --    (0 filas para usuarios sin fila activa en usuario_rol)
+--    Conserva estado_origen y columnas canónicas usadas por el Copiloto IA y el frontend.
 drop function if exists public.galaxia_resumen();
 
 create function public.galaxia_resumen()
 returns table (
-  id uuid, nombre text, area_nombre text, fase_macro text, semaforo text, avance_pct numeric,
-  fecha_estimada date, nivel_detalle text, responsable_nombre text, puede_ver_detalle boolean
+  id uuid,
+  nombre text,
+  area_nombre text,
+  fase_macro text,
+  semaforo text,
+  avance_pct numeric,
+  fecha_estimada date,
+  nivel_detalle text,
+  responsable_nombre text,
+  puede_ver_detalle boolean,
+  estado_origen text,
+  codigo_visible text,
+  fecha_comprometida date,
+  atraso_dh integer,
+  cerrado boolean,
+  cancelado boolean
 )
 language sql stable security definer set search_path = public as $$
-  select p.id, p.nombre, a.nombre, p.fase_macro::text, c.semaforo::text, c.avance_pct::numeric,
-         coalesce(c.fecha_reproyectada::date, p.fecha_comprometida), p.nivel_detalle,
-         r.nombre, public.proyecto_visible(p.id)
+  select
+    p.id,
+    p.nombre,
+    a.nombre,
+    p.fase_macro::text,
+    c.semaforo::text,
+    c.avance_pct::numeric,
+    coalesce(c.fecha_reproyectada::date, p.fecha_comprometida),
+    p.nivel_detalle,
+    r.nombre,
+    public.proyecto_visible(p.id),
+    p.estado_origen::text,
+    p.codigo_visible,
+    p.fecha_comprometida,
+    c.atraso_dh,
+    coalesce(c.cerrado, p.fase_macro::text = 'Cerrado', false),
+    coalesce(p.fase_macro::text = 'Cancelado', false)
   from proyecto p
   left join area a             on a.id = p.area_id
   left join proyecto_calculo c on c.proyecto_id = p.id
@@ -129,7 +158,11 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 revoke all on function public.galaxia_resumen() from public, anon;
-grant execute on function public.galaxia_resumen() to authenticated;
+grant execute on function public.galaxia_resumen() to authenticated, service_role;
+grant execute on function public.app_rol() to authenticated, service_role;
+grant execute on function public.app_email() to authenticated, service_role;
+
+notify pgrst, 'reload schema';
 
 -- Consulta opcional de auditoría para revisar los roles activos actuales:
 -- select email, nombre, rol, area, activo from public.usuario_rol order by rol, email;
