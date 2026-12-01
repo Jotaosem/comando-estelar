@@ -92,24 +92,28 @@ export const ResumenPage: React.FC<ResumenPageProps> = ({
 
   const esModoListaOTabla = vista === 'tarjetas' || vista === 'tabla';
 
-  const proyectosFiltrados = proyectos
-    .filter((p) => (mostrarCerradosCancelados ? true : (!p.cerrado && !p.cancelado)))
-    .filter((p) => (filtroSemaforo === 'todos' ? true : p.semaforo === filtroSemaforo))
-    .filter((p) => (filtroArea === 'todas' ? true : (p.area_nombre || p.area_solicitante) === filtroArea))
-    .filter((p) => (esModoListaOTabla && matchingIds ? matchingIds.has(p.id) : true))
-    .sort((a, b) => {
-      // Orden canónico: Crítico, Alerta, Sin evaluar, Nominal, Cerrado, Cancelado; después por nombre
-      const ordenRiesgo = (item: ProyectoView) => {
-        if (item.cancelado) return 6;
-        if (item.cerrado) return 5;
-        if (item.semaforo === 'rojo') return 1;
-        if (item.semaforo === 'amarillo') return 2;
-        if (item.semaforo === 'gris') return 3;
-        return 4; // verde
-      };
-      const diff = ordenRiesgo(a) - ordenRiesgo(b);
-      return diff !== 0 ? diff : a.nombre.localeCompare(b.nombre);
-    });
+  const proyectosFiltrados = React.useMemo(
+    () =>
+      proyectos
+        .filter((p) => (mostrarCerradosCancelados ? true : (!p.cerrado && !p.cancelado)))
+        .filter((p) => (filtroSemaforo === 'todos' ? true : p.semaforo === filtroSemaforo))
+        .filter((p) => (filtroArea === 'todas' ? true : (p.area_nombre || p.area_solicitante) === filtroArea))
+        .filter((p) => (esModoListaOTabla && matchingIds ? matchingIds.has(p.id) : true))
+        .sort((a, b) => {
+          // Orden canónico: Crítico, Alerta, Sin evaluar, Nominal, Cerrado, Cancelado; después por nombre
+          const ordenRiesgo = (item: ProyectoView) => {
+            if (item.cancelado) return 6;
+            if (item.cerrado) return 5;
+            if (item.semaforo === 'rojo') return 1;
+            if (item.semaforo === 'amarillo') return 2;
+            if (item.semaforo === 'gris') return 3;
+            return 4; // verde
+          };
+          const diff = ordenRiesgo(a) - ordenRiesgo(b);
+          return diff !== 0 ? diff : a.nombre.localeCompare(b.nombre);
+        }),
+    [proyectos, mostrarCerradosCancelados, filtroSemaforo, filtroArea, esModoListaOTabla, matchingIds]
+  );
 
   // Manejo de teclado estilo consola (flechas para navegar misiones, Enter para ingresar)
   const handleKeyDown = (e: React.KeyboardEvent) => {

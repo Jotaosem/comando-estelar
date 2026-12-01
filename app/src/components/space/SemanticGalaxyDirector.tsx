@@ -227,6 +227,7 @@ export const SemanticGalaxyDirector: React.FC<SemanticGalaxyDirectorProps> = ({
       {/* 3. Escena 3D WebGL con Controles 2.5D y Zoom-Out Galaxias */}
       <div
         style={{ zIndex: Z_LAYERS.CANVAS }}
+        onContextMenu={(e) => e.preventDefault()}
         className="flex-1 w-full h-full relative cursor-grab active:cursor-grabbing min-h-0"
       >
         <Suspense
@@ -394,6 +395,8 @@ export const SemanticGalaxyDirector: React.FC<SemanticGalaxyDirectorProps> = ({
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3 text-muted-foreground text-[10px] truncate">
+          <span className="hidden lg:inline">Clic der. / Shift: girar</span>
+          <span className="hidden lg:inline">·</span>
           <span className="hidden md:inline">Fuente auditable: Notion vía sync · WWP Gestor</span>
           <span className="hidden md:inline">·</span>
           <span>

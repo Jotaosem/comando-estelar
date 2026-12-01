@@ -37,6 +37,7 @@ export const Galaxy25DControls: React.FC<Galaxy25DControlsProps> = ({
   const { camera, size } = useThree();
   const controlsRef = useRef<MapControlsImpl>(null);
   const lastReportedRef = useRef<CameraViewportState>({ targetX: NaN, targetZ: NaN, distance: NaN });
+  const lastFramedKeyRef = useRef<string>('');
 
   const reportViewport = React.useCallback(
     (force = false) => {
@@ -89,15 +90,19 @@ export const Galaxy25DControls: React.FC<Galaxy25DControlsProps> = ({
     reportViewport(true);
   }, [enabled, galaxyBox, size.width, size.height, camera, reportViewport]);
 
-  // Encuadre inicial y en resize
+  // Encuadre inicial (solo cuando cambia realmente el tamaño de la galaxia o en resize)
   useEffect(() => {
+    const boxKey = `${galaxyBox.min.x.toFixed(1)},${galaxyBox.max.x.toFixed(1)},${galaxyBox.min.z.toFixed(1)},${galaxyBox.max.z.toFixed(1)}`;
+    if (lastFramedKeyRef.current !== boxKey) {
+      lastFramedKeyRef.current = boxKey;
+      encuadrarGalaxia();
+    }
+
     let timeout: ReturnType<typeof setTimeout> | null = null;
     const debouncedEncuadrar = () => {
       if (timeout) clearTimeout(timeout);
       timeout = setTimeout(() => encuadrarGalaxia(), 150);
     };
-
-    encuadrarGalaxia();
 
     window.addEventListener('resize', debouncedEncuadrar);
     window.addEventListener('orientationchange', debouncedEncuadrar);
@@ -107,7 +112,7 @@ export const Galaxy25DControls: React.FC<Galaxy25DControlsProps> = ({
       window.removeEventListener('resize', debouncedEncuadrar);
       window.removeEventListener('orientationchange', debouncedEncuadrar);
     };
-  }, [encuadrarGalaxia]);
+  }, [encuadrarGalaxia, galaxyBox]);
 
   // Centrar explícito desde botón
   useEffect(() => {
@@ -153,9 +158,10 @@ export const Galaxy25DControls: React.FC<Galaxy25DControlsProps> = ({
   useFrame(() => {
     if (!enabled || !controlsRef.current) return;
 
+    const pad = 20;
     const target = controlsRef.current.target;
-    const clampedX = THREE.MathUtils.clamp(target.x, galaxyBox.min.x, galaxyBox.max.x);
-    const clampedZ = THREE.MathUtils.clamp(target.z, galaxyBox.min.z, galaxyBox.max.z);
+    const clampedX = THREE.MathUtils.clamp(target.x, galaxyBox.min.x - pad, galaxyBox.max.x + pad);
+    const clampedZ = THREE.MathUtils.clamp(target.z, galaxyBox.min.z - pad, galaxyBox.max.z + pad);
     if (clampedX !== target.x || clampedZ !== target.z) {
       const dx = clampedX - target.x;
       const dz = clampedZ - target.z;
@@ -173,15 +179,18 @@ export const Galaxy25DControls: React.FC<Galaxy25DControlsProps> = ({
   return (
     <MapControls
       ref={controlsRef}
-      enableRotate={false}
+      enableRotate={true}
       enablePan={true}
       enableZoom={true}
+      enableDamping={true}
+      rotateSpeed={0.8}
       panSpeed={1.25}
       zoomSpeed={1.35}
       dampingFactor={0.08}
       minDistance={12} /* Acercarse a 1 planeta/sector */
       maxDistance={240} /* Alejarse hasta vista de Galaxias / Cúmulos */
-      maxPolarAngle={Math.PI / 3}
+      minPolarAngle={0.12}
+      maxPolarAngle={Math.PI / 2.15}
     />
   );
 };
