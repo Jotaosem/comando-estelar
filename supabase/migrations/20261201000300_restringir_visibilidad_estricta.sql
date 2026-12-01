@@ -106,7 +106,9 @@ end $$;
 
 -- 4. galaxia_resumen(): devuelve únicamente proyectos autorizados por proyecto_visible()
 --    (0 filas para usuarios sin fila activa en usuario_rol)
-create or replace function public.galaxia_resumen()
+drop function if exists public.galaxia_resumen();
+
+create function public.galaxia_resumen()
 returns table (
   id uuid, nombre text, area_nombre text, fase_macro text, semaforo text, avance_pct numeric,
   fecha_estimada date, nivel_detalle text, responsable_nombre text, puede_ver_detalle boolean
