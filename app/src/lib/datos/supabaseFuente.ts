@@ -62,17 +62,19 @@ export async function obtenerProyectosReales(usuarioActual?: { email: string; ro
   let calculosMap = new Map<string, any>();
   let etapasMap = new Map<string, any[]>();
   let bloqueosMap = new Map<string, any[]>();
-  let tareasMap = new Map<string, any[]>();
-  let eventosMap = new Map<string, any[]>();
 
   if (idsConDetalle.length > 0) {
-    const [resCanonicos, resCalculos, resEtapas, resBloqueos, resTareas, resEventos] = await Promise.all([
+    // Carga inicial ligera: omite tareas (miles de filas) e historial, que se cargan bajo demanda al abrir un proyecto
+    const [resCanonicos, resCalculos, resEtapas, resBloqueos] = await Promise.all([
       supabase.from('v_proyecto_canonico').select('*').in('id', idsConDetalle),
       supabase.from('proyecto_calculo').select('*').in('proyecto_id', idsConDetalle),
-      supabase.from('etapa').select('*').in('proyecto_id', idsConDetalle).order('orden', { ascending: true }),
-      supabase.from('bloqueo').select('*').in('proyecto_id', idsConDetalle),
-      supabase.from('tarea').select('*').in('proyecto_id', idsConDetalle),
-      supabase.from('evento_cambio').select('*').in('proyecto_id', idsConDetalle).order('detectado_en', { ascending: false }).limit(60),
+      supabase
+        .from('etapa')
+        .select('*')
+        .in('proyecto_id', idsConDetalle)
+        .eq('eliminado', false)
+        .order('orden', { ascending: true }),
+      supabase.from('bloqueo').select('*').in('proyecto_id', idsConDetalle).eq('eliminado', false),
     ]);
 
     if (resCanonicos.data) {
@@ -95,20 +97,6 @@ export async function obtenerProyectosReales(usuarioActual?: { email: string; ro
         bloqueosMap.set(b.proyecto_id, arr);
       });
     }
-    if (resTareas.data) {
-      resTareas.data.forEach((t) => {
-        const arr = tareasMap.get(t.proyecto_id) || [];
-        arr.push(t);
-        tareasMap.set(t.proyecto_id, arr);
-      });
-    }
-    if (resEventos.data) {
-      resEventos.data.forEach((ev) => {
-        const arr = eventosMap.get(ev.proyecto_id) || [];
-        arr.push(ev);
-        eventosMap.set(ev.proyecto_id, arr);
-      });
-    }
   }
 
   // 3. Mapear cada fila con mapProyecto combinando datos de la RPC y complementarios
@@ -117,8 +105,8 @@ export async function obtenerProyectosReales(usuarioActual?: { email: string; ro
     const calculo = calculosMap.get(g.id);
     const etapas = etapasMap.get(g.id) || [];
     const bloqueos = bloqueosMap.get(g.id) || [];
-    const tareas = tareasMap.get(g.id) || [];
-    const historial = eventosMap.get(g.id) || [];
+    const tareas: any[] = [];
+    const historial: any[] = [];
 
     const filaCombinada = {
       ...canonico,
@@ -157,4 +145,27 @@ export async function obtenerProyectosReales(usuarioActual?: { email: string; ro
 
     return mapProyecto(filaCombinada);
   });
+}
+
+export async function obtenerDetalleOperativoProyecto(
+  proyectoId: string
+): Promise<{ tareas: any[]; historial: any[] }> {
+  const [resTareas, resEventos] = await Promise.all([
+    supabase
+      .from('tarea')
+      .select('*')
+      .eq('proyecto_id', proyectoId)
+      .eq('eliminado', false),
+    supabase
+      .from('evento_cambio')
+      .select('*')
+      .eq('proyecto_id', proyectoId)
+      .order('detectado_en', { ascending: false })
+      .limit(50),
+  ]);
+
+  return {
+    tareas: resTareas.data || [],
+    historial: resEventos.data || [],
+  };
 }

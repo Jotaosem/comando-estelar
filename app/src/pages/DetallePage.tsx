@@ -5,6 +5,7 @@ import { obtenerProyectosSeed } from '../lib/proyectosData';
 import { mapProyecto, type ProyectoView } from '../data/proyectoView';
 import { useAuth } from '../auth/AuthProvider';
 import { useProyectos } from '../hooks/useProyectos';
+import { useProyectoDetalleOperativo } from '../hooks/useProyectoDetalleOperativo';
 import { GalaxySearchBar } from '../components/space/GalaxySearchBar';
 import { EtapaDetalle } from '../components/EtapaDetalle';
 import { MisionesErrorBoundary } from '../components/MisionesErrorBoundary';
@@ -38,7 +39,17 @@ export const DetallePage: React.FC<DetallePageProps> = ({ usuarioActual }) => {
   const proyectos: ProyectoView[] = isDemo
     ? ((proyectosCargados || obtenerProyectosSeed(usuarioActual)) as any[]).map(mapProyecto)
     : (proyectosCargados || []);
-  const proyecto: ProyectoView | undefined = proyectos.find((p) => p.id === id) || (isDemo && id === 'proy-1' ? proyectos[0] : undefined);
+  const proyectoBase: ProyectoView | undefined = proyectos.find((p) => p.id === id) || (isDemo && id === 'proy-1' ? proyectos[0] : undefined);
+  const { data: detalleOperativo } = useProyectoDetalleOperativo(proyectoBase?.id);
+  const proyecto: ProyectoView | undefined = React.useMemo(() => {
+    if (!proyectoBase) return undefined;
+    if (!detalleOperativo) return proyectoBase;
+    return {
+      ...proyectoBase,
+      tareas: detalleOperativo.tareas.length > 0 ? detalleOperativo.tareas : proyectoBase.tareas,
+      historial: detalleOperativo.historial.length > 0 ? detalleOperativo.historial : proyectoBase.historial,
+    };
+  }, [proyectoBase, detalleOperativo]);
 
   // Sincronización con URL (?etapa=<id>)
   const etapaParam = searchParams.get('etapa');
@@ -156,8 +167,21 @@ export const DetallePage: React.FC<DetallePageProps> = ({ usuarioActual }) => {
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Volver a misiones</span>
             </Link>
-            <div className="font-mono text-xs text-muted-foreground">
-              Área: <strong className="text-foreground">{proyecto.area_nombre}</strong>
+            <div className="font-mono text-xs text-muted-foreground flex items-center gap-2 flex-wrap">
+              <span>
+                Área: <strong className="text-foreground">{proyecto.area_nombre}</strong>
+              </span>
+              <span className="text-border-strong">·</span>
+              <span>
+                Ejecuta:{' '}
+                <strong className="text-foreground">
+                  {proyecto.nivel_detalle === 'N3' ||
+                  proyecto.url_origen?.includes('wwp-gestor-proyectos') ||
+                  proyecto.codigo?.toUpperCase().startsWith('INN-')
+                    ? 'Innovación'
+                    : proyecto.area_nombre}
+                </strong>
+              </span>
             </div>
           </div>
 

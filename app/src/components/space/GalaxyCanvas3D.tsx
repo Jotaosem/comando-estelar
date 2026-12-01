@@ -2,13 +2,17 @@ import React, { useMemo } from 'react';
 import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { ProyectoView } from '../../data/proyectoView';
-import { obtenerSectorSystems, calcularPosicionPlaneta, calcularGalaxiaBox } from './galaxyData';
+import { obtenerSectorSystems, calcularPosicionPlaneta, calcularGalaxiaBox, type SectorSystem } from './galaxyData';
 import { SystemStar } from './SystemStar';
 import { Planet } from './Planet';
 import { OrbitStationsRing } from './OrbitStation';
 import { SpaceBackground } from './SpaceBackground';
 import { CameraDirector } from './CameraDirector';
-import { Galaxy25DControls } from './Galaxy25DControls';
+import {
+  Galaxy25DControls,
+  type CameraViewportState,
+  type PanToRequest,
+} from './Galaxy25DControls';
 import { TooltipProjector, type StageTooltipData } from './StageScreenTooltip';
 import type { NivelNavegacion } from './navigationStore';
 
@@ -23,14 +27,15 @@ interface GalaxyCanvas3DProps {
   reducedMotion?: boolean;
   onHoverStage: (data: StageTooltipData | null) => void;
   hoverStageData: StageTooltipData | null;
-  panOffset?: [number, number];
+  panToRequest?: PanToRequest | null;
   matchingIds?: Set<string> | null;
   healthFilter?: string | null;
-  onCameraUpdate?: (cam: THREE.Camera) => void;
+  onViewportUpdate?: (vp: CameraViewportState) => void;
+  onSelectSystem?: (sys: SectorSystem) => void;
+  esVistaCumulos?: boolean;
   targetFocusPos?: [number, number, number] | null;
   centrarTrigger?: number;
   zoomLevel?: number;
-  onProyectosPosicionUpdate?: (pos: { proyecto: ProyectoView; position: [number, number, number] }[]) => void;
 }
 
 const GalaxyCanvas3D: React.FC<GalaxyCanvas3DProps> = ({
@@ -44,32 +49,32 @@ const GalaxyCanvas3D: React.FC<GalaxyCanvas3DProps> = ({
   reducedMotion = false,
   onHoverStage,
   hoverStageData,
-  panOffset = [0, 0],
+  panToRequest = null,
   matchingIds = null,
   healthFilter = null,
-  onCameraUpdate,
+  onViewportUpdate,
+  onSelectSystem,
+  esVistaCumulos = false,
   targetFocusPos = null,
   centrarTrigger = 0,
   zoomLevel = 1,
 }) => {
-  // 1. Áreas dinámicas basadas en los proyectos reales recibidos de Supabase
-  const systems = useMemo(() => {
-    const areasUnicas = Array.from(
-      new Set(
-        proyectos.map((p) => p.area_nombre || p.area_solicitante || 'Sin clasificar')
-      )
-    );
-    return obtenerSectorSystems(areasUnicas);
+  // 1. Áreas dinámicas basadas en los proyectos visibles
+  const { systems, sectorCountMap } = useMemo(() => {
+    const countMap = new Map<string, number>();
+    proyectos.forEach((p) => {
+      const area = p.area_nombre || p.area_solicitante || 'Sin clasificar';
+      countMap.set(area, (countMap.get(area) || 0) + 1);
+    });
+    const areasUnicas = Array.from(countMap.keys());
+    return {
+      systems: obtenerSectorSystems(areasUnicas),
+      sectorCountMap: countMap,
+    };
   }, [proyectos]);
 
   // 2. Posiciones deterministas por área con separación mínima garantizada
   const proyectosConPosicion = useMemo(() => {
-    const sectorCountMap = new Map<string, number>();
-    proyectos.forEach((p) => {
-      const area = p.area_nombre || p.area_solicitante || 'Sin clasificar';
-      sectorCountMap.set(area, (sectorCountMap.get(area) || 0) + 1);
-    });
-
     const sectorCurrentIndexMap = new Map<string, number>();
     return proyectos.map((p, pIdx) => {
       const area = p.area_nombre || p.area_solicitante || 'Sin clasificar';
@@ -80,7 +85,7 @@ const GalaxyCanvas3D: React.FC<GalaxyCanvas3DProps> = ({
       const pos = calcularPosicionPlaneta(area, curIndex, totalInSector, systems, p.id);
       return { proyecto: p, position: pos, projectIndex: pIdx };
     });
-  }, [proyectos, systems]);
+  }, [proyectos, systems, sectorCountMap]);
 
   // Bounding Box con 15% de margen
   const galaxyBox = useMemo(() => {
@@ -88,7 +93,6 @@ const GalaxyCanvas3D: React.FC<GalaxyCanvas3DProps> = ({
   }, [proyectosConPosicion, systems]);
 
   // Detección de colisión de chips de planetas en galaxia:
-  // Si colisionan en 3D (distancia < 5.0 unidades), se oculta el de menor riesgo
   const ocultarChipIds = useMemo(() => {
     const ocultos = new Set<string>();
     const riesgoScore: Record<string, number> = { rojo: 4, amarillo: 3, gris: 2, verde: 1 };
@@ -115,11 +119,17 @@ const GalaxyCanvas3D: React.FC<GalaxyCanvas3DProps> = ({
 
   return (
     <Canvas
-      camera={{ position: [0, 32, 45], fov: 45 }}
+      camera={{ position: [0, 32, 45], fov: 45, near: 0.5, far: 1500 }}
+      dpr={[1, 1.5]}
       gl={{ antialias: true, alpha: false, powerPreference: 'high-performance' }}
       className="w-full h-full"
     >
       <color attach="background" args={['#141312']} />
+
+      {/* Iluminación global eficiente (reemplaza decenas de pointLights por planeta) */}
+      <ambientLight intensity={0.65} />
+      <hemisphereLight args={['#f6efe8', '#221d1a', 0.85]} />
+      <directionalLight position={[40, 80, 50]} intensity={1.1} color="#fff7ed" />
 
       {/* Proyector 3D -> 2D para tooltip en capa DOM */}
       <TooltipProjector data={hoverStageData} />
@@ -129,8 +139,8 @@ const GalaxyCanvas3D: React.FC<GalaxyCanvas3DProps> = ({
         <Galaxy25DControls
           enabled={true}
           galaxyBox={galaxyBox}
-          panOffset={panOffset}
-          onCameraChange={onCameraUpdate}
+          panToRequest={panToRequest}
+          onViewportChange={onViewportUpdate}
           targetFocusPos={targetFocusPos}
           centrarTrigger={centrarTrigger}
         />
@@ -145,26 +155,25 @@ const GalaxyCanvas3D: React.FC<GalaxyCanvas3DProps> = ({
 
       <SpaceBackground />
 
-      {/* Sistemas Estelares (Sectores calculados dinámicamente) */}
+      {/* Sistemas Estelares / Galaxias por Área */}
       {nivel === 'galaxia' &&
-        systems.map((system) => {
-          return (
-            <group key={system.id}>
-              <SystemStar
-                system={system}
-                onSelect={() => {}}
-                active={selectedProyecto?.area_solicitante === system.id}
-                visible={true}
-              />
-            </group>
-          );
-        })}
+        systems.map((system) => (
+          <group key={system.id}>
+            <SystemStar
+              system={system}
+              onSelect={(sys) => onSelectSystem?.(sys)}
+              active={selectedProyecto?.area_solicitante === system.id}
+              visible={true}
+              esVistaCumulos={esVistaCumulos}
+              projectCount={sectorCountMap.get(system.id) || 0}
+            />
+          </group>
+        ))}
 
-      {/* Planetas: se renderizan TODOS los proyectos que devuelve la RPC */}
+      {/* Planetas visibles */}
       {proyectosConPosicion.map(({ proyecto, position, projectIndex }) => {
         const isSelected = selectedProyecto?.id === proyecto.id;
 
-        // En niveles planeta/etapa solo renderizar el planeta activo
         if (nivel !== 'galaxia' && !isSelected) {
           return null;
         }
@@ -175,16 +184,13 @@ const GalaxyCanvas3D: React.FC<GalaxyCanvas3DProps> = ({
         const isDimmed = isFilteredOutByHealth || isFilteredOutBySearch || isCerradoOCancelado;
 
         return (
-          <group
-            key={proyecto.id}
-            scale={isDimmed ? 0.8 : 1}
-          >
+          <group key={proyecto.id} scale={isDimmed ? 0.8 : 1}>
             <group position={isDimmed ? [position[0], position[1] - 2, position[2]] : position}>
               <Planet
                 proyecto={proyecto}
                 position={[0, 0, 0]}
                 onSelect={onSelectProyecto}
-                showOverlay={nivel === 'galaxia'}
+                showOverlay={nivel === 'galaxia' && !esVistaCumulos}
                 projectIndex={projectIndex}
                 ocultarChipPorColision={ocultarChipIds.has(proyecto.id)}
                 onOpenStage={onSelectEtapa}

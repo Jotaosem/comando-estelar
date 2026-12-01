@@ -112,8 +112,6 @@ export const Planet: React.FC<PlanetProps> = ({
         />
       </group>
 
-      <pointLight color={baseColor} intensity={isAtenuado ? 0.3 : 0.8} distance={10} />
-
       {/* Tooltip en nivel planeta al hacer hover sobre el planeta */}
       {nivel === 'planeta' && hovered && etapaActual && (
         <Html

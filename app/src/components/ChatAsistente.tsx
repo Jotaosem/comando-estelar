@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import type { UsuarioPrueba } from './DevUserSelector';
 import {
   Sparkles,
@@ -43,6 +44,10 @@ export const ChatAsistente: React.FC<ChatAsistenteProps> = ({
     return null;
   }
 
+  const location = useLocation();
+  const rutaMatch = location.pathname.match(/^\/proyectos\/([^/]+)$/);
+  const rutaProyectoId = rutaMatch ? decodeURIComponent(rutaMatch[1]) : null;
+
   const {
     chatAbierto: abierto,
     abrirChatConProyecto,
@@ -52,9 +57,9 @@ export const ChatAsistente: React.FC<ChatAsistenteProps> = ({
 
   const { data: proyectos } = useProyectos();
 
-  // Contexto de proyecto activo
+  // Contexto de proyecto activo (prioriza selección explícita, prop o ruta /proyectos/:id)
   const [contextoProyectoId, setContextoProyectoId] = useState<string | null>(
-    chatProyectoId || proyectoIdInicial || null
+    chatProyectoId || proyectoIdInicial || rutaProyectoId || null
   );
 
   useEffect(() => {
@@ -62,8 +67,12 @@ export const ChatAsistente: React.FC<ChatAsistenteProps> = ({
       setContextoProyectoId(chatProyectoId);
     } else if (proyectoIdInicial) {
       setContextoProyectoId(proyectoIdInicial);
+    } else if (rutaProyectoId) {
+      setContextoProyectoId(rutaProyectoId);
+    } else {
+      setContextoProyectoId(null);
     }
-  }, [chatProyectoId, proyectoIdInicial]);
+  }, [chatProyectoId, proyectoIdInicial, rutaProyectoId]);
 
   const proyectoActivo = proyectos?.find((p) => p.id === contextoProyectoId);
   const nombreProyecto = proyectoActivo?.nombre || 'Proyecto seleccionado';
@@ -340,10 +349,13 @@ export const ChatAsistente: React.FC<ChatAsistenteProps> = ({
       {/* Panel Lateral en Desktop / Pantalla completa en Móvil */}
       {abierto && (
         <div
+          id="copiloto-panel-container"
           role="dialog"
           aria-modal="true"
           aria-label="Panel del Copiloto IA"
-          className="fixed inset-y-0 right-0 w-full sm:w-[420px] bg-card text-foreground backdrop-blur-2xl shadow-panel z-50 flex flex-col border-l border-border animate-in slide-in-from-right duration-200"
+          onWheel={(e) => e.stopPropagation()}
+          onTouchMove={(e) => e.stopPropagation()}
+          className="fixed inset-y-0 right-0 h-[100dvh] max-h-[100dvh] w-full sm:w-[420px] bg-card text-foreground backdrop-blur-2xl shadow-panel z-50 flex flex-col overflow-hidden border-l border-border animate-in slide-in-from-right duration-200"
         >
           {/* Header */}
           <div className="p-4 border-b border-border flex items-center justify-between bg-surface">
@@ -408,7 +420,7 @@ export const ChatAsistente: React.FC<ChatAsistenteProps> = ({
           {/* Lista de Mensajes (con aria-live="polite") */}
           <div
             aria-live="polite"
-            className="flex-1 overflow-y-auto p-4 space-y-4 font-mono text-xs select-text"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-4 font-mono text-xs select-text"
           >
             {mensajes.map((m) => {
               const isAssistant = m.autor === 'assistant';

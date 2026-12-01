@@ -76,23 +76,32 @@ export const DevUserSelector: React.FC<DevUserSelectorProps> = ({
             setDesplegado((prev) => !prev);
           }
         }}
-        className={`flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-card hover:bg-surface border border-border text-xs text-foreground transition-all shadow-sm font-mono cursor-pointer ${
+        className={`flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-card border border-border text-xs text-foreground transition-all shadow-sm font-mono ${
+          isDevAuth ? 'hover:bg-surface cursor-pointer' : 'cursor-default'
+        } ${
           desplegado ? 'ring-2 ring-terracotta border-terracotta' : ''
         }`}
-        title="Clic para alternar perfil de usuario (Admin, Gerencia, Gerente de Área, Solicitante, Ejecutor, Sin perfil)"
+        title={
+          isDevAuth
+            ? 'Clic para alternar perfil de usuario (Admin, Gerencia, Gerente de Área, Solicitante, Ejecutor, Sin perfil)'
+            : `${usuarioActual?.nombre || usuarioActual?.email} · ${obtenerRolDisplay(usuarioActual?.rol)}`
+        }
       >
         <div className="w-5 h-5 rounded-full bg-surface border border-border flex items-center justify-center text-terracotta shrink-0">
           <Shield className="w-3 h-3" />
         </div>
         <div className="text-left hidden sm:block">
-          <div className="font-semibold text-terracotta leading-none">
-            {obtenerRolDisplay(usuarioActual?.rol)}
+          <div className="font-semibold text-foreground leading-none truncate max-w-[160px]">
+            {usuarioActual?.nombre || usuarioActual?.email || 'Usuario'}
           </div>
-          <div className="text-[10px] text-muted-foreground truncate max-w-[140px]">
-            {usuarioActual?.nombre || usuarioActual?.email}
+          <div className="text-[10px] text-terracotta font-medium leading-tight mt-0.5 truncate max-w-[160px]">
+            {obtenerRolDisplay(usuarioActual?.rol)}
+            {usuarioActual?.area ? ` · ${usuarioActual.area}` : ''}
           </div>
         </div>
-        <ChevronDown className={`w-3.5 h-3.5 text-muted-foreground transition-transform ${desplegado ? 'rotate-180' : ''}`} />
+        {isDevAuth && (
+          <ChevronDown className={`w-3.5 h-3.5 text-muted-foreground transition-transform ${desplegado ? 'rotate-180' : ''}`} />
+        )}
       </button>
 
       {desplegado && (

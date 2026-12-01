@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { ProyectoView } from '../../data/proyectoView';
-import { User, MessageSquareQuote, ChevronUp, ChevronDown } from 'lucide-react';
+import { User, Building2, MessageSquareQuote, ChevronUp, ChevronDown, ExternalLink } from 'lucide-react';
 import * as Popover from '@radix-ui/react-popover';
 import { CompartirPopover } from '../CompartirPopover';
 import { useNavigationStore } from './navigationStore';
@@ -21,6 +21,15 @@ function formatearFecha(fStr?: string | null): string {
   return fStr;
 }
 
+function obtenerAreaEjecutora(proyecto: ProyectoView): string {
+  const esGestor =
+    proyecto.nivel_detalle === 'N3' ||
+    Boolean(proyecto.url_origen?.includes('wwp-gestor-proyectos')) ||
+    Boolean(proyecto.codigo?.toUpperCase().startsWith('INN-'));
+  if (esGestor) return 'Innovación';
+  return proyecto.area_nombre || proyecto.area_solicitante || 'Sin asignar';
+}
+
 export const PlanetHUDCard: React.FC<PlanetHUDCardProps> = ({ proyecto, isMobile = false }) => {
   const [expandidoMobile, setExpandidoMobile] = useState(false);
   const { abrirChatConProyecto } = useNavigationStore();
@@ -28,7 +37,9 @@ export const PlanetHUDCard: React.FC<PlanetHUDCardProps> = ({ proyecto, isMobile
   const isCritico = proyecto.semaforo === 'rojo';
   const isAlerta = proyecto.semaforo === 'amarillo';
 
-  const estadoBadge = isCritico
+  const estadoBadge = proyecto.cancelado
+    ? { dot: 'bg-muted', text: 'text-muted-foreground', label: 'Cancelado' }
+    : isCritico
     ? { dot: 'bg-health-red', text: 'text-health-red', label: 'Crítico' }
     : isAlerta
     ? { dot: 'bg-health-amber', text: 'text-health-amber', label: 'Alerta' }
@@ -36,13 +47,14 @@ export const PlanetHUDCard: React.FC<PlanetHUDCardProps> = ({ proyecto, isMobile
     ? { dot: 'bg-sand', text: 'text-sand', label: 'Cerrado' }
     : { dot: 'bg-health-green', text: 'text-health-green', label: 'Nominal' };
 
-  // Cálculo para el desglose de fórmula
-  const hoyStr = 'Hoy 29/10';
-  const diasRestantesQA = 3;
-  const diasPendientes = 8;
-  const diasBloqueo = (proyecto.bloqueos_abiertos || 1) * 5;
-  const totalDh = diasRestantesQA + diasPendientes + diasBloqueo;
-  const fechaDestino = formatearFecha(proyecto.fecha_reproyectada) || '12/11/2026';
+  const areaSolicitante = proyecto.area_nombre || proyecto.area_solicitante || 'Sin clasificar';
+  const areaEjecutora = obtenerAreaEjecutora(proyecto);
+  const esGestor =
+    proyecto.nivel_detalle === 'N3' ||
+    Boolean(proyecto.url_origen?.includes('wwp-gestor-proyectos'));
+
+  const desglose = proyecto.desglose;
+  const fechaDestino = formatearFecha(desglose?.fecha || proyecto.fecha_reproyectada);
 
   return (
     <div
@@ -55,7 +67,6 @@ export const PlanetHUDCard: React.FC<PlanetHUDCardProps> = ({ proyecto, isMobile
       }`}
     >
       <div className="bg-card/95 rounded-3xl p-3.5 sm:p-4 border border-border shadow-panel backdrop-blur-2xl space-y-2.5 sm:space-y-3 font-sans text-foreground">
-        
         {/* EN MOBILE: Toggle botón colapsar/expandir */}
         {isMobile && (
           <button
@@ -69,21 +80,40 @@ export const PlanetHUDCard: React.FC<PlanetHUDCardProps> = ({ proyecto, isMobile
 
         {/* CABECERA RESUMIDA (Visible siempre) */}
         <div>
-          <div className="flex items-center justify-between text-[11px] font-mono mb-0.5">
-            <span className="text-terracotta uppercase tracking-wider font-semibold">
-              {proyecto.area_solicitante}
+          <div className="flex items-center justify-between gap-2 text-[11px] font-mono mb-1">
+            <span className="text-terracotta uppercase tracking-wider font-semibold truncate">
+              {areaSolicitante}
             </span>
-            <span className="text-muted-foreground font-semibold">
-              ({proyecto.avance_pct}%)
+            <span className="text-muted-foreground font-semibold shrink-0">
+              {proyecto.codigo ? `${proyecto.codigo} · ` : ''}({proyecto.avance_pct}%)
             </span>
           </div>
 
-          <h2 className="font-sans font-bold text-sm sm:text-base text-foreground truncate uppercase tracking-tight">
-            {proyecto.callsign || proyecto.nombre.split('(')[0].trim()}
+          <h2
+            className="font-sans font-bold text-sm sm:text-base text-foreground truncate tracking-tight"
+            title={proyecto.nombre}
+          >
+            {proyecto.nombre}
           </h2>
 
-          {/* Fila: Estado, Atraso y Fecha estimada (visible en móvil colapsado) */}
-          <div className="flex items-center justify-between text-xs font-mono mt-1.5 pt-1.5 border-t border-border">
+          {/* Área que ejecuta el proyecto (siempre visible al entrar al planeta) */}
+          <div className="flex items-center gap-1.5 mt-1.5 text-[11px] font-mono text-muted-foreground">
+            <Building2 className="w-3.5 h-3.5 text-terracotta shrink-0" />
+            <span>
+              Ejecuta: <strong className="text-foreground">{areaEjecutora}</strong>
+            </span>
+            {areaSolicitante !== areaEjecutora && (
+              <>
+                <span className="text-border-strong">·</span>
+                <span className="truncate">
+                  Área: <strong className="text-foreground">{areaSolicitante}</strong>
+                </span>
+              </>
+            )}
+          </div>
+
+          {/* Fila: Estado, Atraso y Fecha estimada */}
+          <div className="flex items-center justify-between text-xs font-mono mt-2 pt-1.5 border-t border-border">
             <div className="flex items-center gap-1.5 font-bold">
               <span className={`w-2 h-2 rounded-full ${estadoBadge.dot}`} />
               <span className={estadoBadge.text}>{estadoBadge.label}</span>
@@ -134,11 +164,13 @@ export const PlanetHUDCard: React.FC<PlanetHUDCardProps> = ({ proyecto, isMobile
             <div className="border-t border-border pt-2 flex items-center justify-between text-xs font-mono">
               <div className="flex items-center gap-1.5 text-muted-foreground truncate max-w-[130px]">
                 <User className="w-3.5 h-3.5 text-terracotta shrink-0" />
-                <span className="truncate font-sans font-medium text-foreground">{proyecto.responsable_comunicar_nombre}</span>
+                <span className="truncate font-sans font-medium text-foreground">
+                  {proyecto.responsable_comunicar_nombre}
+                </span>
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
-                {/* Popover Fórmula con Radix Popover */}
+                {/* Popover Fórmula con desglose real auditable */}
                 <Popover.Root>
                   <Popover.Trigger asChild>
                     <button
@@ -155,17 +187,42 @@ export const PlanetHUDCard: React.FC<PlanetHUDCardProps> = ({ proyecto, isMobile
                       collisionPadding={16}
                       avoidCollisions={true}
                       style={{ zIndex: Z_LAYERS.POPOVER_DROPDOWN }}
-                      className="w-[280px] max-w-[300px] p-3 rounded-2xl bg-card border border-border shadow-panel backdrop-blur-xl text-[13px] font-mono text-foreground animate-in fade-in zoom-in-95"
+                      className="w-[290px] max-w-[310px] p-3 rounded-2xl bg-card border border-border shadow-panel backdrop-blur-xl text-xs font-mono text-foreground animate-in fade-in zoom-in-95"
                     >
-                      <div className="space-y-1 leading-relaxed">
-                        <div className="text-muted-foreground">{hoyStr}</div>
-                        <div className="text-foreground">+ {diasRestantesQA} días restantes (QA)</div>
-                        <div className="text-foreground">+ {diasPendientes} días etapas pendientes</div>
-                        <div className="text-foreground">+ {diasBloqueo} días por {proyecto.bloqueos_abiertos || 1} bloqueo</div>
-                        <div className="border-t border-border my-1 pt-1 font-bold text-foreground">
-                          = {totalDh} días hábiles → {fechaDestino}
+                      {desglose && Array.isArray(desglose.etapas) ? (
+                        <div className="space-y-1 leading-relaxed">
+                          <div className="text-muted-foreground">Base: {formatearFecha(desglose.base)}</div>
+                          {desglose.etapas
+                            .filter((et: any) => et.dias > 0)
+                            .slice(0, 5)
+                            .map((et: any, i: number) => (
+                              <div key={i} className="text-foreground truncate">
+                                + {et.dias} dh ({et.nombre})
+                              </div>
+                            ))}
+                          {Array.isArray(desglose.bloqueos) && desglose.bloqueos.length > 0 && (
+                            <div className="text-health-amber">
+                              + {desglose.bloqueos.reduce((acc: number, b: any) => acc + (b.dias || 5), 0)} dh por{' '}
+                              {desglose.bloqueos.length} bloqueo(s)
+                            </div>
+                          )}
+                          <div className="border-t border-border my-1 pt-1 font-bold text-foreground">
+                            = {desglose.total_dh ?? 0} días hábiles → {fechaDestino}
+                          </div>
                         </div>
-                      </div>
+                      ) : (
+                        <div className="space-y-1 leading-relaxed">
+                          <div className="text-muted-foreground">Regla provisoria (N1)</div>
+                          <div className="text-foreground">
+                            Fecha objetivo: <strong>{formatearFecha(proyecto.fecha_comprometida)}</strong>
+                          </div>
+                          {proyecto.motivos_semaforo?.length > 0 && (
+                            <div className="text-[11px] text-muted-foreground pt-1 border-t border-border">
+                              {proyecto.motivos_semaforo[0]}
+                            </div>
+                          )}
+                        </div>
+                      )}
                       <Popover.Arrow className="fill-card stroke-border" />
                     </Popover.Content>
                   </Popover.Portal>
@@ -176,7 +233,8 @@ export const PlanetHUDCard: React.FC<PlanetHUDCardProps> = ({ proyecto, isMobile
                   onToast={(msg) => {
                     const el = document.createElement('div');
                     el.innerText = msg;
-                    el.className = 'fixed bottom-6 right-6 z-50 px-4 py-2 rounded-full bg-foreground text-background font-mono font-bold text-xs shadow-panel animate-in fade-in zoom-in-95';
+                    el.className =
+                      'fixed bottom-6 right-6 z-50 px-4 py-2 rounded-full bg-foreground text-background font-mono font-bold text-xs shadow-panel animate-in fade-in zoom-in-95';
                     document.body.appendChild(el);
                     setTimeout(() => el.remove(), 2200);
                   }}
@@ -184,15 +242,27 @@ export const PlanetHUDCard: React.FC<PlanetHUDCardProps> = ({ proyecto, isMobile
               </div>
             </div>
 
-            {/* BOTÓN PREGUNTAR AL COPILOTO */}
-            <div className="pt-2 border-t border-border">
+            {/* ACCIONES: COPILOTO + ABRIR EN FUENTE */}
+            <div className="pt-2 border-t border-border flex items-center gap-2">
               <button
                 onClick={() => abrirChatConProyecto(proyecto.id)}
-                className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-surface hover:bg-muted border border-border text-foreground font-sans text-xs font-semibold transition-colors"
+                className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-surface hover:bg-muted border border-border text-foreground font-sans text-xs font-semibold transition-colors"
               >
-                <MessageSquareQuote className="w-3.5 h-3.5 text-terracotta" />
-                <span>Preguntar al copiloto</span>
+                <MessageSquareQuote className="w-3.5 h-3.5 text-terracotta shrink-0" />
+                <span>Copiloto</span>
               </button>
+              {proyecto.url_origen && (
+                <a
+                  href={proyecto.url_origen}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-center gap-1 py-2 px-3 rounded-xl bg-terracotta hover:opacity-90 text-white font-sans text-xs font-semibold transition-all shadow-cta shrink-0"
+                  title={esGestor ? 'Abrir en WWP Gestor' : 'Abrir en Notion'}
+                >
+                  <span>{esGestor ? 'Gestor' : 'Notion'}</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
             </div>
           </div>
         )}

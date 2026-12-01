@@ -1,11 +1,12 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import * as THREE from 'three';
 import type { SectorSystem } from './galaxyData';
 import type { ProyectoView } from '../../data/proyectoView';
+import type { CameraViewportState } from './Galaxy25DControls';
 
 interface GalaxyMinimapProps {
   galaxyBox: THREE.Box3;
-  camera: THREE.Camera | null;
+  viewport: CameraViewportState | null;
   onPanTo: (x: number, z: number) => void;
   visible: boolean;
   systems?: SectorSystem[];
@@ -14,12 +15,13 @@ interface GalaxyMinimapProps {
 
 export const GalaxyMinimap: React.FC<GalaxyMinimapProps> = ({
   galaxyBox,
-  camera,
+  viewport,
   onPanTo,
   visible,
   systems = [],
   proyectosConPosicion = [],
 }) => {
+  const draggingRef = useRef(false);
   if (!visible) return null;
 
   const mapWidth = 160;
@@ -37,48 +39,78 @@ export const GalaxyMinimap: React.FC<GalaxyMinimapProps> = ({
     const mx = ((x - minX) / spanX) * mapWidth;
     const my = ((z - minZ) / spanZ) * mapHeight;
     return {
-      x: Math.max(2, Math.min(mapWidth - 2, mx)),
-      y: Math.max(2, Math.min(mapHeight - 2, my)),
+      x: Math.max(4, Math.min(mapWidth - 4, mx)),
+      y: Math.max(4, Math.min(mapHeight - 4, my)),
     };
   };
 
-  const handleMinimapPointer = (e: React.MouseEvent<HTMLDivElement>) => {
+  const panFromPointerEvent = (e: React.PointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const clickX = e.clientX - rect.left;
-    const clickY = e.clientY - rect.top;
+    const clickX = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+    const clickY = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
 
-    const target3DX = minX + (clickX / mapWidth) * spanX;
-    const target3DZ = minZ + (clickY / mapHeight) * spanZ;
+    const target3DX = minX + (clickX / rect.width) * spanX;
+    const target3DZ = minZ + (clickY / rect.height) * spanZ;
     onPanTo(target3DX, target3DZ);
   };
 
-  const camPos = camera ? camera.position : new THREE.Vector3(0, 30, 40);
-  const camCoords = toMapCoords(camPos.x, camPos.z);
+  const center = new THREE.Vector3();
+  galaxyBox.getCenter(center);
+
+  const targetX = viewport ? viewport.targetX : center.x;
+  const targetZ = viewport ? viewport.targetZ : center.z;
+  const distance = viewport ? viewport.distance : 55;
+
+  const camCoords = toMapCoords(targetX, targetZ);
+
+  // Tamaño del recuadro del viewport proporcional al nivel de zoom actual
+  const visibleWorldW = distance * 1.35;
+  const visibleWorldH = distance * 0.85;
+  const boxW = Math.max(18, Math.min(mapWidth - 8, (visibleWorldW / spanX) * mapWidth));
+  const boxH = Math.max(14, Math.min(mapHeight - 8, (visibleWorldH / spanZ) * mapHeight));
 
   const getDotColor = (p: ProyectoView) => {
     if (p.cancelado || p.cerrado) return 'var(--muted)';
-    if (p.semaforo === 'rojo') return '#ee8f88'; // health-red
-    if (p.semaforo === 'amarillo') return '#e2a342'; // health-amber
-    if (p.semaforo === 'verde') return '#6fbf98'; // health-green
-    return '#8c827a'; // neutral/gris
+    if (p.semaforo === 'rojo') return '#ee8f88';
+    if (p.semaforo === 'amarillo') return '#e2a342';
+    if (p.semaforo === 'verde') return '#6fbf98';
+    return '#8c827a';
   };
 
   return (
     <div
-      onClick={handleMinimapPointer}
-      onPointerDown={handleMinimapPointer}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        draggingRef.current = true;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        panFromPointerEvent(e);
+      }}
+      onPointerMove={(e) => {
+        if (!draggingRef.current) return;
+        e.stopPropagation();
+        panFromPointerEvent(e);
+      }}
+      onPointerUp={(e) => {
+        draggingRef.current = false;
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      }}
+      onPointerCancel={() => {
+        draggingRef.current = false;
+      }}
       className="hidden md:block absolute bottom-[56px] left-4 w-40 h-[100px] rounded-2xl border border-border bg-card/90 backdrop-blur-xl p-1 shadow-panel cursor-crosshair z-30 pointer-events-auto overflow-hidden animate-in fade-in select-none"
-      title="Minimapa Galáctico: haz clic o arrastra para moverte"
+      title="Minimapa Galáctico (Radar 2.5D): haz clic o arrastra para moverte por la galaxia"
     >
       <div className="relative w-full h-full">
-        {/* Sistemas Estelares (estrellas del área) */}
+        {/* Sistemas Estelares (sectores por área) */}
         {systems.map((sys) => {
           const pt = toMapCoords(sys.position[0], sys.position[2]);
           return (
             <div
               key={sys.id}
               style={{ left: `${pt.x}px`, top: `${pt.y}px` }}
-              className="absolute w-2 h-2 -translate-x-1/2 -translate-y-1/2 rounded-full pointer-events-none opacity-40"
+              className="absolute w-2.5 h-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full pointer-events-none opacity-45"
             >
               <span
                 className="w-full h-full block rounded-full"
@@ -88,7 +120,7 @@ export const GalaxyMinimap: React.FC<GalaxyMinimapProps> = ({
           );
         })}
 
-        {/* Puntos de cada Planeta (el radar muestra el mismo número de puntos que planetas) */}
+        {/* Puntos de cada Planeta visible */}
         {proyectosConPosicion.map((item) => {
           const pt = toMapCoords(item.position[0], item.position[2]);
           const dotColor = getDotColor(item.proyecto);
@@ -110,18 +142,18 @@ export const GalaxyMinimap: React.FC<GalaxyMinimapProps> = ({
           );
         })}
 
-        {/* Rectángulo del frustum / área visible de cámara */}
+        {/* Recuadro real del área visible de la cámara (centrado en controls.target XZ) */}
         <div
           style={{
             left: `${camCoords.x}px`,
             top: `${camCoords.y}px`,
-            width: '36px',
-            height: '24px',
+            width: `${boxW}px`,
+            height: `${boxH}px`,
           }}
           className="absolute -translate-x-1/2 -translate-y-1/2 border-2 border-terracotta bg-terracotta/20 rounded pointer-events-none shadow-sm transition-all duration-75"
         />
 
-        <div className="absolute top-1 left-1.5 text-[8px] font-mono text-terracotta font-bold tracking-widest uppercase">
+        <div className="absolute top-1 left-1.5 text-[8px] font-mono text-terracotta font-bold tracking-widest uppercase pointer-events-none">
           RADAR 2.5D ({proyectosConPosicion.length})
         </div>
       </div>

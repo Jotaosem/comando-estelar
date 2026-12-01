@@ -4,11 +4,24 @@ import { MapControls } from '@react-three/drei';
 import * as THREE from 'three';
 import type { MapControls as MapControlsImpl } from 'three-stdlib';
 
+export interface CameraViewportState {
+  targetX: number;
+  targetZ: number;
+  distance: number;
+}
+
+export interface PanToRequest {
+  x: number;
+  z: number;
+  seq: number;
+  zoomDistance?: number;
+}
+
 interface Galaxy25DControlsProps {
   enabled: boolean;
   galaxyBox: THREE.Box3;
-  panOffset: [number, number];
-  onCameraChange?: (cam: THREE.Camera) => void;
+  panToRequest?: PanToRequest | null;
+  onViewportChange?: (vp: CameraViewportState) => void;
   targetFocusPos?: [number, number, number] | null;
   centrarTrigger?: number;
 }
@@ -16,13 +29,40 @@ interface Galaxy25DControlsProps {
 export const Galaxy25DControls: React.FC<Galaxy25DControlsProps> = ({
   enabled,
   galaxyBox,
-  panOffset,
-  onCameraChange,
+  panToRequest = null,
+  onViewportChange,
   targetFocusPos,
   centrarTrigger = 0,
 }) => {
   const { camera, size } = useThree();
   const controlsRef = useRef<MapControlsImpl>(null);
+  const lastReportedRef = useRef<CameraViewportState>({ targetX: NaN, targetZ: NaN, distance: NaN });
+
+  const reportViewport = React.useCallback(
+    (force = false) => {
+      if (!onViewportChange || !controlsRef.current) return;
+      const target = controlsRef.current.target;
+      const distance = camera.position.distanceTo(target);
+      const prev = lastReportedRef.current;
+
+      if (
+        force ||
+        Number.isNaN(prev.targetX) ||
+        Math.abs(target.x - prev.targetX) > 0.35 ||
+        Math.abs(target.z - prev.targetZ) > 0.35 ||
+        Math.abs(distance - prev.distance) > 0.8
+      ) {
+        const next: CameraViewportState = {
+          targetX: target.x,
+          targetZ: target.z,
+          distance,
+        };
+        lastReportedRef.current = next;
+        onViewportChange(next);
+      }
+    },
+    [camera, onViewportChange]
+  );
 
   const encuadrarGalaxia = React.useCallback(() => {
     if (!enabled) return;
@@ -32,29 +72,29 @@ export const Galaxy25DControls: React.FC<Galaxy25DControlsProps> = ({
     galaxyBox.getCenter(center);
     galaxyBox.getSize(boxSize);
 
-    const maxDim = Math.max(boxSize.x, boxSize.z);
+    const maxDim = Math.max(boxSize.x, boxSize.z, 35);
     const aspect = size.width / Math.max(1, size.height);
     const fov = (camera as THREE.PerspectiveCamera).fov * (Math.PI / 180);
-    let cameraZ = (maxDim / 2 / Math.tan(fov / 2)) * 1.15;
-    if (aspect < 1) cameraZ /= aspect; // Adaptación vertical móvil
+    let cameraDist = (maxDim / 2 / Math.tan(fov / 2)) * 0.95;
+    if (aspect < 1) cameraDist /= aspect;
+    cameraDist = THREE.MathUtils.clamp(cameraDist, 32, 82);
 
-    camera.position.set(center.x + panOffset[0], cameraZ * 0.8, center.z + cameraZ * 0.7 + panOffset[1]);
-    camera.lookAt(center.x + panOffset[0], 0, center.z + panOffset[1]);
+    camera.position.set(center.x, cameraDist * 0.78, center.z + cameraDist * 0.62);
+    camera.lookAt(center.x, 0, center.z);
 
     if (controlsRef.current) {
-      controlsRef.current.target.set(center.x + panOffset[0], 0, center.z + panOffset[1]);
+      controlsRef.current.target.set(center.x, 0, center.z);
       controlsRef.current.update();
     }
-  }, [enabled, galaxyBox, size.width, size.height, camera, panOffset]);
+    reportViewport(true);
+  }, [enabled, galaxyBox, size.width, size.height, camera, reportViewport]);
 
-  // Centrar y encuadrar fit-to-view al inicio y en resize con debounce 150ms
+  // Encuadre inicial y en resize
   useEffect(() => {
-    let timeout: any = null;
+    let timeout: ReturnType<typeof setTimeout> | null = null;
     const debouncedEncuadrar = () => {
-      clearTimeout(timeout);
-      timeout = setTimeout(() => {
-        encuadrarGalaxia();
-      }, 150);
+      if (timeout) clearTimeout(timeout);
+      timeout = setTimeout(() => encuadrarGalaxia(), 150);
     };
 
     encuadrarGalaxia();
@@ -63,39 +103,69 @@ export const Galaxy25DControls: React.FC<Galaxy25DControlsProps> = ({
     window.addEventListener('orientationchange', debouncedEncuadrar);
 
     return () => {
-      clearTimeout(timeout);
+      if (timeout) clearTimeout(timeout);
       window.removeEventListener('resize', debouncedEncuadrar);
       window.removeEventListener('orientationchange', debouncedEncuadrar);
     };
   }, [encuadrarGalaxia]);
 
-  // Ejecutar fitToBox cuando el usuario presiona "Centrar" desde cualquier parte
+  // Centrar explícito desde botón
   useEffect(() => {
     if (centrarTrigger > 0) {
       encuadrarGalaxia();
     }
   }, [centrarTrigger, encuadrarGalaxia]);
 
-  // Si hay un targetFocusPos (por búsqueda), volar cinematográficamente hacia él
+  // Pan suave desde Radar 2.5D o clic en Galaxia (preserva el zoom actual salvo que se pida zoomDistance)
+  useEffect(() => {
+    if (!panToRequest || !controlsRef.current) return;
+    const target = controlsRef.current.target;
+    const clampedX = THREE.MathUtils.clamp(panToRequest.x, galaxyBox.min.x, galaxyBox.max.x);
+    const clampedZ = THREE.MathUtils.clamp(panToRequest.z, galaxyBox.min.z, galaxyBox.max.z);
+
+    if (panToRequest.zoomDistance) {
+      const d = panToRequest.zoomDistance;
+      target.set(clampedX, 0, clampedZ);
+      camera.position.set(clampedX, d * 0.75, clampedZ + d * 0.62);
+    } else {
+      const dx = clampedX - target.x;
+      const dz = clampedZ - target.z;
+      target.x = clampedX;
+      target.z = clampedZ;
+      camera.position.x += dx;
+      camera.position.z += dz;
+    }
+
+    controlsRef.current.update();
+    reportViewport(true);
+  }, [panToRequest, galaxyBox, camera, reportViewport]);
+
+  // Volar hacia un proyecto buscado
   useEffect(() => {
     if (targetFocusPos && controlsRef.current) {
       controlsRef.current.target.set(targetFocusPos[0], 0, targetFocusPos[2]);
       camera.position.set(targetFocusPos[0], 18, targetFocusPos[2] + 20);
       controlsRef.current.update();
+      reportViewport(true);
     }
-  }, [targetFocusPos, camera]);
+  }, [targetFocusPos, camera, reportViewport]);
 
   useFrame(() => {
     if (!enabled || !controlsRef.current) return;
 
-    // Limitar pan estrictamente al Bounding Box
     const target = controlsRef.current.target;
-    target.x = THREE.MathUtils.clamp(target.x, galaxyBox.min.x, galaxyBox.max.x);
-    target.z = THREE.MathUtils.clamp(target.z, galaxyBox.min.z, galaxyBox.max.z);
-
-    if (onCameraChange) {
-      onCameraChange(camera);
+    const clampedX = THREE.MathUtils.clamp(target.x, galaxyBox.min.x, galaxyBox.max.x);
+    const clampedZ = THREE.MathUtils.clamp(target.z, galaxyBox.min.z, galaxyBox.max.z);
+    if (clampedX !== target.x || clampedZ !== target.z) {
+      const dx = clampedX - target.x;
+      const dz = clampedZ - target.z;
+      target.x = clampedX;
+      target.z = clampedZ;
+      camera.position.x += dx;
+      camera.position.z += dz;
     }
+
+    reportViewport(false);
   });
 
   if (!enabled) return null;
@@ -103,14 +173,14 @@ export const Galaxy25DControls: React.FC<Galaxy25DControlsProps> = ({
   return (
     <MapControls
       ref={controlsRef}
-      enableRotate={false} /* 2.5D: rotación desactivada */
-      enablePan={true} /* Pan con click izquierdo o 1 dedo */
-      enableZoom={true} /* Zoom con rueda o pinch hacia el cursor */
-      panSpeed={1.2}
-      zoomSpeed={1.1}
+      enableRotate={false}
+      enablePan={true}
+      enableZoom={true}
+      panSpeed={1.25}
+      zoomSpeed={1.35}
       dampingFactor={0.08}
-      minDistance={14} /* Ver 1 sistema */
-      maxDistance={75} /* Ver todo */
+      minDistance={12} /* Acercarse a 1 planeta/sector */
+      maxDistance={240} /* Alejarse hasta vista de Galaxias / Cúmulos */
       maxPolarAngle={Math.PI / 3}
     />
   );

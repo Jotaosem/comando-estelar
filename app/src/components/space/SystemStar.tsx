@@ -7,9 +7,11 @@ import { Z_LAYERS } from '../../constants/zLayers';
 
 interface SystemStarProps {
   system: SectorSystem;
-  onSelect: (systemId: string) => void;
+  onSelect: (system: SectorSystem) => void;
   active: boolean;
   visible?: boolean;
+  esVistaCumulos?: boolean;
+  projectCount?: number;
 }
 
 export const SystemStar: React.FC<SystemStarProps> = ({
@@ -17,16 +19,22 @@ export const SystemStar: React.FC<SystemStarProps> = ({
   onSelect,
   active,
   visible = true,
+  esVistaCumulos = false,
+  projectCount = 0,
 }) => {
   const meshRef = useRef<THREE.Mesh>(null);
   const glowRef = useRef<THREE.Mesh>(null);
+  const swirlRef = useRef<THREE.Group>(null);
 
   useFrame((_, delta) => {
     if (meshRef.current) {
-      meshRef.current.rotation.y += delta * 0.4;
+      meshRef.current.rotation.y += delta * 0.35;
     }
     if (glowRef.current) {
-      glowRef.current.rotation.z -= delta * 0.2;
+      glowRef.current.rotation.z -= delta * 0.18;
+    }
+    if (swirlRef.current) {
+      swirlRef.current.rotation.y += delta * (esVistaCumulos ? 0.22 : 0.08);
     }
   });
 
@@ -34,54 +42,97 @@ export const SystemStar: React.FC<SystemStarProps> = ({
     <group position={system.position}>
       {/* Halo Glow */}
       <mesh ref={glowRef}>
-        <sphereGeometry args={[system.starSize * 1.8, 16, 16]} />
+        <sphereGeometry args={[system.starSize * (esVistaCumulos ? 3.4 : 1.8), 16, 16]} />
         <meshBasicMaterial
           color={system.color}
           transparent
-          opacity={active ? 0.25 : 0.12}
+          opacity={esVistaCumulos ? 0.24 : active ? 0.25 : 0.12}
           blending={THREE.AdditiveBlending}
+          depthWrite={false}
         />
       </mesh>
+
+      {/* Disco galáctico / cúmulo (se intensifica al hacer zoom-out para ver galaxias por área) */}
+      <group ref={swirlRef}>
+        <mesh rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[system.starSize * 1.4, esVistaCumulos ? 14.5 : 9.2, 40]} />
+          <meshBasicMaterial
+            color={system.color}
+            transparent
+            opacity={esVistaCumulos ? 0.18 : 0.04}
+            side={THREE.DoubleSide}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
+          />
+        </mesh>
+        {esVistaCumulos && (
+          <mesh rotation={[-Math.PI / 2, 0, Math.PI / 6]}>
+            <ringGeometry args={[10.5, 17.5, 48]} />
+            <meshBasicMaterial
+              color={system.color}
+              transparent
+              opacity={0.11}
+              side={THREE.DoubleSide}
+              blending={THREE.AdditiveBlending}
+              depthWrite={false}
+            />
+          </mesh>
+        )}
+      </group>
 
       {/* Core Star */}
       <mesh
         ref={meshRef}
         onClick={(e) => {
           e.stopPropagation();
-          onSelect(system.id);
+          onSelect(system);
         }}
       >
-        <sphereGeometry args={[system.starSize, 32, 32]} />
+        <sphereGeometry args={[system.starSize * (esVistaCumulos ? 1.45 : 1), 24, 24]} />
         <meshStandardMaterial
           color={system.color}
           emissive={system.color}
-          emissiveIntensity={active ? 2.5 : 1.6}
-          roughness={0.2}
-          metalness={0.8}
+          emissiveIntensity={esVistaCumulos ? 2.6 : active ? 2.2 : 1.5}
+          roughness={0.25}
+          metalness={0.7}
         />
       </mesh>
 
-      {/* Star Light */}
-      <pointLight color={system.color} intensity={3.5} distance={25} />
-
-      {/* Etiqueta 3D fija SOLO en nivel 'galaxia' para evitar superposición */}
+      {/* Etiqueta 3D del Sector / Galaxia */}
       {visible && (
         <Html
-          position={[0, system.starSize + 1.2, 0]}
+          position={[0, system.starSize * (esVistaCumulos ? 2.1 : 1.2) + 0.8, 0]}
           center
-          occlude
           zIndexRange={Z_LAYERS.LABELS_3D}
-          style={{ pointerEvents: 'none' }}
+          style={{ pointerEvents: esVistaCumulos ? 'auto' : 'none' }}
         >
-          <div data-sector-label="true" className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-card/90 border border-border backdrop-blur-md shadow-panel whitespace-nowrap">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelect(system);
+            }}
+            data-sector-label="true"
+            className={`flex items-center gap-1.5 rounded-full bg-card/90 border backdrop-blur-md shadow-panel whitespace-nowrap transition-all ${
+              esVistaCumulos
+                ? 'px-3.5 py-1.5 border-terracotta/50 hover:border-terracotta cursor-pointer hover:scale-105'
+                : 'px-3 py-1 border-border'
+            }`}
+            title={esVistaCumulos ? `Acercar a ${system.name}` : system.name}
+          >
             <span
-              className="w-1.5 h-1.5 rounded-full"
+              className="w-2 h-2 rounded-full shrink-0"
               style={{ backgroundColor: system.color }}
             />
             <span className="font-sans font-semibold text-[11px] uppercase tracking-wide text-foreground">
               {system.name}
             </span>
-          </div>
+            {projectCount > 0 && (
+              <span className="font-mono text-[10px] text-terracotta font-bold">
+                · {projectCount}
+              </span>
+            )}
+          </button>
         </Html>
       )}
     </group>

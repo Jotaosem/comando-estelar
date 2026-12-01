@@ -45,7 +45,7 @@ export const ResumenPage: React.FC<ResumenPageProps> = ({
 
   const [filtroSemaforo, setFiltroSemaforo] = useState<string>('todos');
   const [filtroArea, setFiltroArea] = useState<string>('todas');
-  const [mostrarCerradosCancelados, setMostrarCerradosCancelados] = useState<boolean>(true);
+  const [mostrarCerradosCancelados, setMostrarCerradosCancelados] = useState<boolean>(false);
   const [focoIndex, setFocoIndex] = useState<number>(0);
 
   // Toggle de vistas: 'galaxia' | 'tarjetas' | 'tabla', persistido en URL y localStorage
@@ -271,7 +271,7 @@ export const ResumenPage: React.FC<ResumenPageProps> = ({
           title="Alternar proyectos cerrados y cancelados"
         >
           <span className={`w-1.5 h-1.5 rounded-full ${mostrarCerradosCancelados ? 'bg-terracotta' : 'bg-muted'}`} />
-          <span>Cerrados/Cancelados</span>
+          <span>Cerrados/Cancelados ({cerradasCount})</span>
         </button>
 
         {/* Toggle Segmentado de 3 vistas */}

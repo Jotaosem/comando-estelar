@@ -1,17 +1,18 @@
-import React, { useState, useEffect, useMemo, Suspense, lazy, useRef } from 'react';
+import React, { useState, useEffect, useMemo, Suspense, lazy, useRef, useCallback } from 'react';
 import {
   ChevronRight,
   ArrowLeft,
 } from 'lucide-react';
-import * as THREE from 'three';
 import type { ProyectoView } from '../../data/proyectoView';
-import { obtenerSectorSystems, calcularPosicionPlaneta, calcularGalaxiaBox } from './galaxyData';
+import { obtenerSectorSystems, calcularPosicionPlaneta, calcularGalaxiaBox, type SectorSystem } from './galaxyData';
 import { PlanetHUDCard } from './PlanetHUDCard';
 import { StageGlassPanel } from './StageGlassPanel';
 import { GalaxyMinimap } from './GalaxyMinimap';
 import { StageScreenTooltip, type StageTooltipData } from './StageScreenTooltip';
 import { useNavigationStore } from './navigationStore';
 import { useHideLabelsUnderHud } from '../../hooks/useHideLabelsUnderHud';
+import { useProyectoDetalleOperativo } from '../../hooks/useProyectoDetalleOperativo';
+import type { CameraViewportState, PanToRequest } from './Galaxy25DControls';
 import { Z_LAYERS } from '../../constants/zLayers';
 
 const GalaxyCanvas3D = lazy(() => import('./GalaxyCanvas3D'));
@@ -37,10 +38,11 @@ export const SemanticGalaxyDirector: React.FC<SemanticGalaxyDirectorProps> = ({
   } = useNavigationStore();
 
   const [hoverStageData, setHoverStageData] = useState<StageTooltipData | null>(null);
-  const tooltipTimeout = useRef<any>(null);
+  const tooltipTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const panSeqRef = useRef(0);
 
-  const [panOffset, setPanOffset] = useState<[number, number]>([0, 0]);
-  const [currentCamera, setCurrentCamera] = useState<THREE.Camera | null>(null);
+  const [panToRequest, setPanToRequest] = useState<PanToRequest | null>(null);
+  const [viewport, setViewport] = useState<CameraViewportState | null>(null);
   const [targetFocusPos, setTargetFocusPos] = useState<[number, number, number] | null>(null);
 
   const [healthFilter, setHealthFilter] = useState<string | null>(null);
@@ -49,13 +51,35 @@ export const SemanticGalaxyDirector: React.FC<SemanticGalaxyDirectorProps> = ({
   const [isMobile, setIsMobile] = useState<boolean>(false);
   const [zoomLevel, setZoomLevel] = useState<number>(1);
 
-  // Soporte rueda de mouse para zoom en nivel planeta sin romper drag
+  // Cargar tareas e historial bajo demanda solo para el proyecto seleccionado (acelera la carga inicial)
+  const { data: detalleOperativo } = useProyectoDetalleOperativo(
+    nivel !== 'galaxia' ? selectedProyecto?.id : null
+  );
+
+  const selectedProyectoEnriquecido = useMemo<ProyectoView | null>(() => {
+    if (!selectedProyecto) return null;
+    if (!detalleOperativo) return selectedProyecto;
+    return {
+      ...selectedProyecto,
+      tareas: detalleOperativo.tareas.length > 0 ? detalleOperativo.tareas : selectedProyecto.tareas,
+      historial: detalleOperativo.historial.length > 0 ? detalleOperativo.historial : selectedProyecto.historial,
+    };
+  }, [selectedProyecto, detalleOperativo]);
+
+  const esVistaCumulos = nivel === 'galaxia' && (viewport?.distance ?? 45) > 110;
+
+  // Soporte rueda de mouse para zoom en nivel planeta sin bloquear el scroll del Copiloto IA ni paneles HUD
   useEffect(() => {
     if (nivel !== 'planeta') return;
 
     const handleWheel = (e: WheelEvent) => {
-      const target = e.target as HTMLElement;
-      if (target && target.closest('#planet-hud-card-container, #stage-glass-panel-container, .hud-glass, button')) {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        target.closest(
+          '#planet-hud-card-container, #stage-glass-panel-container, #copiloto-panel-container, [role="dialog"], .hud-glass, button'
+        )
+      ) {
         return;
       }
 
@@ -100,6 +124,23 @@ export const SemanticGalaxyDirector: React.FC<SemanticGalaxyDirectorProps> = ({
     }
   };
 
+  const handlePanFromRadar = useCallback((x: number, z: number) => {
+    panSeqRef.current += 1;
+    setTargetFocusPos(null);
+    setPanToRequest({ x, z, seq: panSeqRef.current });
+  }, []);
+
+  const handleSelectSystem = useCallback((sys: SectorSystem) => {
+    panSeqRef.current += 1;
+    setTargetFocusPos(null);
+    setPanToRequest({
+      x: sys.position[0],
+      z: sys.position[2],
+      seq: panSeqRef.current,
+      zoomDistance: 46,
+    });
+  }, []);
+
   const systems = useMemo(() => {
     const areas = Array.from(
       new Set(proyectos.map((p) => p.area_nombre || p.area_solicitante || 'Sin clasificar'))
@@ -140,8 +181,8 @@ export const SemanticGalaxyDirector: React.FC<SemanticGalaxyDirectorProps> = ({
 
   return (
     <div className="w-full h-full relative flex flex-col flex-1 min-h-0 overflow-hidden bg-background select-none">
-      {/* 1. Breadcrumb Táctico (Incluido en el flex natural, sin romper 100dvh) */}
-      {nivel !== 'galaxia' && selectedProyecto && (
+      {/* 1. Breadcrumb Táctico */}
+      {nivel !== 'galaxia' && selectedProyectoEnriquecido && (
         <div className="h-10 min-h-[40px] px-4 bg-surface/90 border-b border-border flex items-center gap-2 text-xs font-mono text-muted-foreground shrink-0 z-20">
           <button
             onClick={irAGalaxia}
@@ -150,10 +191,12 @@ export const SemanticGalaxyDirector: React.FC<SemanticGalaxyDirectorProps> = ({
             <span>MISIONES</span>
           </button>
           <ChevronRight className="w-3.5 h-3.5 text-border-strong" />
-          <span className="uppercase text-muted-foreground">{selectedProyecto.area_solicitante}</span>
+          <span className="uppercase text-muted-foreground">
+            {selectedProyectoEnriquecido.area_nombre || selectedProyectoEnriquecido.area_solicitante}
+          </span>
           <ChevronRight className="w-3.5 h-3.5 text-border-strong" />
           <span className="text-foreground font-semibold truncate max-w-[200px]">
-            {selectedProyecto.callsign || selectedProyecto.nombre.split('(')[0].trim()}
+            {selectedProyectoEnriquecido.callsign || selectedProyectoEnriquecido.nombre.split('(')[0].trim()}
           </span>
 
           {nivel === 'etapa' && selectedEtapa && (
@@ -181,7 +224,7 @@ export const SemanticGalaxyDirector: React.FC<SemanticGalaxyDirectorProps> = ({
       {/* 2. Capa ambiental sutil */}
       <div className="absolute inset-0 bg-black/10 pointer-events-none z-10" />
 
-      {/* 3. Escena 3D WebGL con Controles 2.5D desacoplados */}
+      {/* 3. Escena 3D WebGL con Controles 2.5D y Zoom-Out Galaxias */}
       <div
         style={{ zIndex: Z_LAYERS.CANVAS }}
         className="flex-1 w-full h-full relative cursor-grab active:cursor-grabbing min-h-0"
@@ -199,7 +242,7 @@ export const SemanticGalaxyDirector: React.FC<SemanticGalaxyDirectorProps> = ({
           <GalaxyCanvas3D
             nivel={nivel}
             proyectos={proyectos}
-            selectedProyecto={selectedProyecto}
+            selectedProyecto={selectedProyectoEnriquecido}
             selectedEtapa={selectedEtapa}
             cameraTargetPos={cameraTargetPos}
             onSelectProyecto={seleccionarProyecto}
@@ -207,10 +250,12 @@ export const SemanticGalaxyDirector: React.FC<SemanticGalaxyDirectorProps> = ({
             reducedMotion={reducedMotion}
             onHoverStage={handleHoverStage}
             hoverStageData={hoverStageData}
-            panOffset={panOffset}
+            panToRequest={panToRequest}
             matchingIds={matchingIds}
             healthFilter={healthFilter}
-            onCameraUpdate={(cam) => setCurrentCamera(cam)}
+            onViewportUpdate={setViewport}
+            onSelectSystem={handleSelectSystem}
+            esVistaCumulos={esVistaCumulos}
             targetFocusPos={targetFocusPos}
             centrarTrigger={centrarTrigger}
             zoomLevel={zoomLevel}
@@ -218,26 +263,26 @@ export const SemanticGalaxyDirector: React.FC<SemanticGalaxyDirectorProps> = ({
         </Suspense>
       </div>
 
-      {/* 4. Contenedor Overlay Hermano del Canvas para los HUDs (z-index >= 40) */}
+      {/* 4. Contenedor Overlay Hermano del Canvas para los HUDs */}
       <div
         style={{ zIndex: Z_LAYERS.HUD }}
         className="absolute inset-0 pointer-events-none"
       >
         {/* HUD compacto de 340px a la izquierda en desktop, bottom sheet en mobile/tablet */}
-        {nivel !== 'galaxia' && selectedProyecto && (
+        {nivel !== 'galaxia' && selectedProyectoEnriquecido && (
           <div className="absolute top-12 left-4 pointer-events-auto animate-in fade-in slide-in-from-left-2">
-            <PlanetHUDCard proyecto={selectedProyecto} isMobile={isMobile} />
+            <PlanetHUDCard proyecto={selectedProyectoEnriquecido} isMobile={isMobile} />
           </div>
         )}
 
         {/* Panel Lateral de 390px (Solo en nivel etapa) con EtapaDetalle unificado */}
-        {nivel === 'etapa' && selectedEtapa && selectedProyecto && (
+        {nivel === 'etapa' && selectedEtapa && selectedProyectoEnriquecido && (
           <div className="pointer-events-auto">
             <StageGlassPanel
               etapa={selectedEtapa}
-              proyecto={selectedProyecto}
+              proyecto={selectedProyectoEnriquecido}
               onClose={() => {
-                seleccionarProyecto(selectedProyecto);
+                seleccionarProyecto(selectedProyectoEnriquecido);
               }}
               isMobile={isMobile}
             />
@@ -248,9 +293,7 @@ export const SemanticGalaxyDirector: React.FC<SemanticGalaxyDirectorProps> = ({
       {/* 5. Tooltip en capa DOM proyectado */}
       <StageScreenTooltip data={hoverStageData} />
 
-      {/* REQUERIMIENTO 3: Botones de zoom [+] [-] [⟳ Encuadrar] en nivel planeta
-          Movidos a la esquina inferior IZQUIERDA sobre la leyenda (donde en galaxia va el minimapa).
-          En planeta no hay minimapa. */}
+      {/* Botones de zoom [+] [-] [⟳ Encuadrar] en nivel planeta */}
       {nivel === 'planeta' && (
         <div
           style={{ zIndex: Z_LAYERS.HUD }}
@@ -284,27 +327,23 @@ export const SemanticGalaxyDirector: React.FC<SemanticGalaxyDirectorProps> = ({
         </div>
       )}
 
-      {/* 6. Minimapa con Box3 real y radar 2.5D sincronizado con todos los planetas */}
+      {/* 6. Radar 2.5D sincronizado con target XZ real y escala de zoom */}
       {!isMobile && (
         <GalaxyMinimap
           galaxyBox={galaxyBox}
-          camera={currentCamera}
-          onPanTo={(x, z) => {
-            setPanOffset([x, z]);
-            setTargetFocusPos(null);
-          }}
+          viewport={viewport}
+          onPanTo={handlePanFromRadar}
           visible={nivel === 'galaxia'}
           systems={systems}
           proyectosConPosicion={proyectosConPosicion}
         />
       )}
 
-      {/* 7. Barra Leyenda inferior (40px) con texto de fuente auditable a la derecha
-          Visible y completa tanto en galaxia como en nivel planeta */}
+      {/* 7. Barra Leyenda inferior (40px) */}
       <div className="h-10 min-h-[40px] z-30 px-4 bg-surface/95 backdrop-blur-md border-t border-border flex items-center justify-between text-[11px] font-mono text-muted-foreground pointer-events-auto shrink-0 select-none">
         <div className="flex items-center gap-2 sm:gap-3">
           <span className="text-[10px] uppercase text-muted-foreground hidden sm:inline">Filtro:</span>
-          
+
           <button
             onClick={() => setHealthFilter(healthFilter === 'rojo' ? null : 'rojo')}
             className={`flex items-center gap-1.5 px-2 py-0.5 rounded-full border transition-all ${
@@ -354,11 +393,15 @@ export const SemanticGalaxyDirector: React.FC<SemanticGalaxyDirectorProps> = ({
           </button>
         </div>
 
-        {/* Texto fuente auditable Notion a la derecha */}
         <div className="flex items-center gap-2 sm:gap-3 text-muted-foreground text-[10px] truncate">
-          <span className="hidden md:inline">Fuente auditable: Notion vía sync</span>
+          <span className="hidden md:inline">Fuente auditable: Notion vía sync · WWP Gestor</span>
           <span className="hidden md:inline">·</span>
-          <span>NIVEL: <strong className="text-terracotta uppercase">{nivel}</strong></span>
+          <span>
+            NIVEL:{' '}
+            <strong className="text-terracotta uppercase">
+              {esVistaCumulos ? 'GALAXIAS' : nivel}
+            </strong>
+          </span>
           <span>·</span>
           <span className="hidden sm:inline">ESC: VOLVER</span>
         </div>
