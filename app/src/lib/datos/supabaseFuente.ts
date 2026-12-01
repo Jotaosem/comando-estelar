@@ -5,38 +5,25 @@ function determinarPuedeVerDetalle(
   p: any,
   usuario?: { email: string; rol: string; area?: string | null }
 ): boolean {
-  if (!usuario) return p.puede_ver_detalle !== false;
-
-  const rol = usuario.rol;
-  if (rol === 'Admin' || rol === 'Gerencia') {
+  if (!usuario || usuario.rol === 'Sin perfil') {
+    return false;
+  }
+  // Confiar estrictamente en la evaluación server-side de RLS (public.proyecto_visible)
+  if (p.puede_ver_detalle === false) {
+    return false;
+  }
+  if (usuario.rol === 'Admin' || usuario.rol === 'Gerencia') {
     return true;
   }
-  if (rol === 'Sin perfil') {
-    return false;
-  }
-  if (rol === 'Gerente de área') {
-    const areaU = (usuario.area || '').toLowerCase().trim();
-    const areaP = (p.area_nombre || p.area_solicitante || '').toLowerCase().trim();
-    return Boolean(areaU && areaP.includes(areaU));
-  }
-  if (rol === 'Solicitante') {
-    const areaU = (usuario.area || '').toLowerCase().trim();
-    const areaP = (p.area_nombre || p.area_solicitante || '').toLowerCase().trim();
-    const emailU = (usuario.email || '').toLowerCase().trim();
-    if (areaU && areaP.includes(areaU)) return true;
-    if (p.solicitante_email && p.solicitante_email.toLowerCase().trim() === emailU) return true;
-    return false;
-  }
-  if (rol === 'Ejecutor') {
-    const emailU = (usuario.email || '').toLowerCase().trim();
-    if (p.responsable_comunicar_email && p.responsable_comunicar_email.toLowerCase().trim() === emailU) return true;
-    if (p.responsable_nombre && p.responsable_nombre.toLowerCase().includes('josé') && emailU.includes('jose')) return true;
-    return p.puede_ver_detalle !== false;
-  }
-  return p.puede_ver_detalle !== false;
+  return p.puede_ver_detalle === true;
 }
 
 export async function obtenerProyectosReales(usuarioActual?: { email: string; rol: string; area?: string | null }): Promise<ProyectoView[]> {
+  // Usuario sin fila activa en usuario_rol no debe ver ningún proyecto
+  if (usuarioActual?.rol === 'Sin perfil') {
+    return [];
+  }
+
   // 1. Llamar rpc('galaxia_resumen')
   const { data: resGalaxia, error: errGalaxia } = await supabase.rpc('galaxia_resumen');
 
@@ -49,11 +36,18 @@ export async function obtenerProyectosReales(usuarioActual?: { email: string; ro
     return [];
   }
 
-  // Pre-evaluar puede_ver_detalle para cada proyecto según rol/área del usuario actual
-  const resGalaxiaConPermisos = resGalaxia.map((p: any) => ({
-    ...p,
-    puede_ver_detalle: determinarPuedeVerDetalle(p, usuarioActual),
-  }));
+  // Filtrar estrictamente solo los proyectos visibles según RLS (public.proyecto_visible)
+  // Así un Ejecutor, Solicitante o Gerente de área NUNCA ve proyectos ajenos aunque galaxia_resumen_global siga activo en BD
+  const resGalaxiaConPermisos = resGalaxia
+    .map((p: any) => ({
+      ...p,
+      puede_ver_detalle: determinarPuedeVerDetalle(p, usuarioActual),
+    }))
+    .filter((p: any) => p.puede_ver_detalle === true);
+
+  if (resGalaxiaConPermisos.length === 0) {
+    return [];
+  }
 
   // 2. Para los proyectos con puede_ver_detalle, consultar v_proyecto_canonico + calculo + etapas
   const idsConDetalle = resGalaxiaConPermisos.filter((p: any) => p.puede_ver_detalle).map((p: any) => p.id);

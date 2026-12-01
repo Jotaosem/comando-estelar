@@ -29,13 +29,13 @@ async function resolverPerfilDesdeBD(
     const { data: dbUser } = await supabase
       .from('usuario_rol')
       .select('email, nombre, rol, area, activo')
-      .eq('email', email)
+      .ilike('email', email)
       .eq('activo', true)
       .maybeSingle();
 
     if (dbUser) {
       const perfil: UsuarioPrueba = {
-        email: dbUser.email,
+        email: dbUser.email.toLowerCase(),
         nombre: dbUser.nombre || nombreDefault,
         rol: dbUser.rol,
         area: dbUser.area || undefined,
@@ -119,10 +119,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         } = await supabase.auth.getSession();
 
         let currentSession = existingSession;
+        let perfilDesdeWorker: UsuarioPrueba | null = null;
 
         // 1. En producción (Cloudflare Access), validar siempre la identidad contra /api/session
         //    para iniciar sesión automáticamente con el correo corporativo real del usuario (sin doble login)
         if (import.meta.env.PROD) {
+          // Nunca conservar una sesión heredada de la cuenta demo admin@prontopaga.com en producción
+          if (currentSession?.user?.email?.toLowerCase() === 'admin@prontopaga.com') {
+            await supabase.auth.signOut();
+            currentSession = null;
+            try {
+              localStorage.removeItem('user_email');
+              localStorage.removeItem('user_rol');
+              localStorage.removeItem('user_area');
+            } catch {
+              // ignore
+            }
+          }
+
           try {
             const res = await fetch('/api/session', { credentials: 'same-origin' });
             if (res.ok) {
@@ -130,22 +144,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 access_token?: string;
                 refresh_token?: string;
                 email?: string;
+                perfil?: UsuarioPrueba;
               };
               const cfEmail = accessData?.email?.toLowerCase();
               const sessionEmail = currentSession?.user?.email?.toLowerCase();
 
+              if (accessData?.perfil?.email) {
+                perfilDesdeWorker = accessData.perfil;
+              }
+
               if (accessData?.access_token && accessData?.refresh_token && (!currentSession || sessionEmail !== cfEmail)) {
-                const { data: setAuthData } = await supabase.auth.setSession({
+                const { data: setAuthData, error: setAuthErr } = await supabase.auth.setSession({
                   access_token: accessData.access_token,
                   refresh_token: accessData.refresh_token,
                 });
-                if (setAuthData?.session) {
+                if (!setAuthErr && setAuthData?.session) {
                   currentSession = setAuthData.session;
+                } else {
+                  await supabase.auth.signOut();
+                  currentSession = null;
                 }
+              }
+            } else if (res.status === 401 || res.status === 403) {
+              if (currentSession) {
+                await supabase.auth.signOut();
+                currentSession = null;
               }
             }
           } catch {
-            // Si /api/session no está disponible, se mantiene currentSession (o null -> /login)
+            // Si /api/session no está disponible, no escalar permisos ni mantener cuenta demo
           }
         } else if (!currentSession && !isDemo) {
           // Solo en desarrollo local: sesión de servicio en background para probar RPC/Copiloto
@@ -168,13 +195,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         if (currentSession?.user?.email) {
           setIsDemo(false);
-          const perfil = await resolverPerfilDesdeBD(
-            currentSession.user.email,
-            currentSession.user.user_metadata?.nombre
-          );
-          if (activo) {
-            setUsuarioActual(perfil);
+          const sessionEmail = currentSession.user.email.toLowerCase();
+          if (perfilDesdeWorker && perfilDesdeWorker.email.toLowerCase() === sessionEmail) {
+            setUsuarioActual(perfilDesdeWorker);
+          } else {
+            const perfil = await resolverPerfilDesdeBD(
+              sessionEmail,
+              currentSession.user.user_metadata?.nombre
+            );
+            if (activo) {
+              setUsuarioActual(perfil);
+            }
           }
+        } else if (import.meta.env.PROD) {
+          setUsuarioActual({ email: '', nombre: 'Usuario', rol: 'Sin perfil' });
         }
       } finally {
         if (activo) {
@@ -201,6 +235,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (activo) {
           setUsuarioActual(perfil);
         }
+      } else if (import.meta.env.PROD) {
+        setUsuarioActual({ email: '', nombre: 'Usuario', rol: 'Sin perfil' });
       }
       setLoading(false);
     });
@@ -246,6 +282,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const emailNorm = email.trim().toLowerCase();
     if (!emailNorm.endsWith('@prontopaga.com')) {
       return { error: 'Acceso restringido: debes usar tu correo corporativo (@prontopaga.com).' };
+    }
+
+    if (import.meta.env.PROD && emailNorm === 'admin@prontopaga.com') {
+      return { error: 'La cuenta demo admin@prontopaga.com no está permitida en producción. Usa tu correo corporativo.' };
     }
 
     // 1. Autenticar contra Supabase Auth
@@ -294,13 +334,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await supabase.auth.signOut();
     setSession(null);
     setUser(null);
+    setUsuarioActual({ email: '', nombre: 'Usuario', rol: 'Sin perfil' });
     try {
       localStorage.removeItem('user_email');
       localStorage.removeItem('user_rol');
+      localStorage.removeItem('user_area');
     } catch {
       // ignore
     }
-    if (!import.meta.env.PROD) {
+    if (import.meta.env.PROD) {
+      window.location.href = '/cdn-cgi/access/logout';
+    } else {
       setIsDemo(true);
     }
   };

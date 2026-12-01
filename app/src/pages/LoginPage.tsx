@@ -9,9 +9,10 @@ export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const destino = (location.state as { from?: string } | null)?.from || '/';
-  const [metodo, setMetodo] = useState<'password' | 'otp'>('password');
-  const [email, setEmail] = useState('admin@prontopaga.com');
-  const [password, setPassword] = useState('ProntoPaga2026!');
+  const esProd = import.meta.env.PROD;
+  const [metodo, setMetodo] = useState<'password' | 'otp'>(esProd ? 'otp' : 'password');
+  const [email, setEmail] = useState(esProd ? '' : 'admin@prontopaga.com');
+  const [password, setPassword] = useState(esProd ? '' : 'ProntoPaga2026!');
   const [enviado, setEnviado] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
@@ -37,7 +38,7 @@ export const LoginPage: React.FC = () => {
 
     if (metodo === 'password') {
       if (!password) {
-        setError('Ingresa la contraseña asignada (ProntoPaga2026!).');
+        setError('Ingresa tu contraseña.');
         setCargando(false);
         return;
       }
@@ -183,19 +184,21 @@ export const LoginPage: React.FC = () => {
                     className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-surface border border-border text-xs font-mono text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-terracotta transition-colors"
                   />
                 </div>
-                <div className="p-2 rounded-lg bg-surface border border-border flex items-center justify-between text-[11px] font-mono text-muted-foreground">
-                  <span className="flex items-center gap-1.5">
-                    <KeyRound className="w-3.5 h-3.5 text-terracotta" />
-                    <span>Clave: <strong className="text-foreground">ProntoPaga2026!</strong></span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setPassword('ProntoPaga2026!')}
-                    className="text-terracotta hover:underline cursor-pointer font-semibold"
-                  >
-                    Aplicar
-                  </button>
-                </div>
+                {!esProd && (
+                  <div className="p-2 rounded-lg bg-surface border border-border flex items-center justify-between text-[11px] font-mono text-muted-foreground">
+                    <span className="flex items-center gap-1.5">
+                      <KeyRound className="w-3.5 h-3.5 text-terracotta" />
+                      <span>Clave dev: <strong className="text-foreground">ProntoPaga2026!</strong></span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPassword('ProntoPaga2026!')}
+                      className="text-terracotta hover:underline cursor-pointer font-semibold"
+                    >
+                      Aplicar
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
@@ -221,29 +224,31 @@ export const LoginPage: React.FC = () => {
               <ArrowRight className="w-4 h-4" />
             </button>
 
-            {/* Accesos rápidos de perfiles */}
-            <div className="pt-2 border-t border-border space-y-2">
-              <span className="text-[10px] font-mono text-muted-foreground uppercase block text-center">
-                Seleccionar Perfil para Ingresar:
-              </span>
-              <div className="grid grid-cols-2 gap-1.5 text-[11px] font-mono">
-                {USUARIOS_SEED.map((u) => (
-                  <button
-                    key={u.email}
-                    type="button"
-                    onClick={() => seleccionarUsuarioRapido(u.email)}
-                    className={`p-1.5 rounded-lg border text-left truncate transition-colors cursor-pointer ${
-                      email === u.email
-                        ? 'bg-muted border-terracotta text-terracotta font-semibold'
-                        : 'bg-surface hover:bg-muted border-border text-foreground'
-                    }`}
-                  >
-                    <span className="block truncate">{u.rol}</span>
-                    <span className="text-[9px] text-muted-foreground block truncate">{u.nombre.split(' ')[0]}</span>
-                  </button>
-                ))}
+            {/* Accesos rápidos de perfiles SOLO en desarrollo local (nunca en producción) */}
+            {!esProd && (
+              <div className="pt-2 border-t border-border space-y-2">
+                <span className="text-[10px] font-mono text-muted-foreground uppercase block text-center">
+                  Seleccionar Perfil de Prueba (Dev):
+                </span>
+                <div className="grid grid-cols-2 gap-1.5 text-[11px] font-mono">
+                  {USUARIOS_SEED.map((u) => (
+                    <button
+                      key={u.email}
+                      type="button"
+                      onClick={() => seleccionarUsuarioRapido(u.email)}
+                      className={`p-1.5 rounded-lg border text-left truncate transition-colors cursor-pointer ${
+                        email === u.email
+                          ? 'bg-muted border-terracotta text-terracotta font-semibold'
+                          : 'bg-surface hover:bg-muted border-border text-foreground'
+                      }`}
+                    >
+                      <span className="block truncate">{u.rol}</span>
+                      <span className="text-[9px] text-muted-foreground block truncate">{u.nombre.split(' ')[0]}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
           </form>
         )}
 

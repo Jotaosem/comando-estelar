@@ -45,6 +45,34 @@ function normalizeTeamDomain(raw: string): string {
   return raw.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
 }
 
+function nombreDesdeEmail(email: string): string {
+  const local = email.split('@')[0] || 'Usuario';
+  return local
+    .split(/[._-]+/)
+    .filter(Boolean)
+    .map((p) => p.charAt(0).toUpperCase() + p.slice(1).toLowerCase())
+    .join(' ');
+}
+
+async function generateMagicLink(
+  supabaseUrl: string,
+  serviceRoleKey: string,
+  email: string
+): Promise<Response> {
+  return fetch(`${supabaseUrl}/auth/v1/admin/generate_link`, {
+    method: 'POST',
+    headers: {
+      apikey: serviceRoleKey,
+      Authorization: `Bearer ${serviceRoleKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      type: 'magiclink',
+      email,
+    }),
+  });
+}
+
 async function handleApiSession(request: Request, env: WorkerEnv): Promise<Response> {
   if (request.method !== 'GET' && request.method !== 'POST') {
     return jsonResponse({ error: 'method_not_allowed' }, 405);
@@ -87,23 +115,32 @@ async function handleApiSession(request: Request, env: WorkerEnv): Promise<Respo
       );
     }
 
+    const nombreFallback =
+      (typeof payload.name === 'string' && payload.name.trim()) || nombreDesdeEmail(email);
+
     // 2. Emitir sesión oficial ES256 de Supabase Auth vía Admin generate_link + verify
-    //    (crea el usuario en auth.users automáticamente si es su primer ingreso)
+    //    Si el usuario ingresa por primera vez y no existe en auth.users, lo crea confirmado antes de reintentar.
     const supabaseUrl = (env.SUPABASE_URL || env.VITE_SUPABASE_URL || DEFAULT_SUPABASE_URL).replace(/\/+$/, '');
     const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY!.trim();
 
-    const linkRes = await fetch(`${supabaseUrl}/auth/v1/admin/generate_link`, {
-      method: 'POST',
-      headers: {
-        apikey: serviceRoleKey,
-        Authorization: `Bearer ${serviceRoleKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        type: 'magiclink',
-        email,
-      }),
-    });
+    let linkRes = await generateMagicLink(supabaseUrl, serviceRoleKey, email);
+
+    if (!linkRes.ok) {
+      await fetch(`${supabaseUrl}/auth/v1/admin/users`, {
+        method: 'POST',
+        headers: {
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email,
+          email_confirm: true,
+          user_metadata: { nombre: nombreFallback },
+        }),
+      });
+      linkRes = await generateMagicLink(supabaseUrl, serviceRoleKey, email);
+    }
 
     if (!linkRes.ok) {
       const detail = await linkRes.text();
@@ -154,11 +191,49 @@ async function handleApiSession(request: Request, env: WorkerEnv): Promise<Respo
       return jsonResponse({ error: 'incomplete_supabase_session' }, 502);
     }
 
+    // 3. Resolver perfil real desde usuario_rol (server-side, case-insensitive) para evitar cualquier fallback indebido
+    let perfil: { email: string; nombre: string; rol: string; area?: string } = {
+      email,
+      nombre: nombreFallback,
+      rol: 'Sin perfil',
+    };
+
+    try {
+      const rolRes = await fetch(
+        `${supabaseUrl}/rest/v1/usuario_rol?select=email,nombre,rol,area,activo&email=ilike.${encodeURIComponent(email)}&activo=eq.true&limit=1`,
+        {
+          headers: {
+            apikey: serviceRoleKey,
+            Authorization: `Bearer ${serviceRoleKey}`,
+          },
+        }
+      );
+      if (rolRes.ok) {
+        const rows = (await rolRes.json()) as Array<{
+          email: string;
+          nombre?: string | null;
+          rol: string;
+          area?: string | null;
+        }>;
+        if (rows.length > 0 && rows[0]?.rol) {
+          perfil = {
+            email: rows[0].email.toLowerCase(),
+            nombre: rows[0].nombre?.trim() || nombreFallback,
+            rol: rows[0].rol,
+            area: rows[0].area || undefined,
+          };
+        }
+      }
+    } catch {
+      // Si falla la consulta auxiliar, el cliente igual consulta usuario_rol bajo RLS (y queda en 'Sin perfil' si no existe)
+    }
+
     return jsonResponse({
       access_token: sessionData.access_token,
       refresh_token: sessionData.refresh_token,
       expires_at: sessionData.expires_at ?? Math.floor(Date.now() / 1000) + (sessionData.expires_in ?? 3600),
       email,
+      perfil,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Error verificando sesión de Cloudflare Access';

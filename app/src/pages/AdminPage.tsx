@@ -117,7 +117,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ usuarioActual }) => {
     codigo_origen: '',
   });
 
-  const esAdmin = !usuarioActual || usuarioActual.rol === 'Admin';
+  const esAdmin = usuarioActual?.rol === 'Admin';
 
   const cargarDatos = useCallback(async () => {
     setCargando(true);

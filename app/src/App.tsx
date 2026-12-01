@@ -22,7 +22,7 @@ export const App: React.FC = () => {
 };
 
 const AppContent: React.FC = () => {
-  const { session, loading, isDemo, usuarioActual, cambiarUsuarioDemo } = useAuth();
+  const { session, loading, isDemo, usuarioActual, cambiarUsuarioDemo, cerrarSesion } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -38,6 +38,36 @@ const AppContent: React.FC = () => {
 
   // Si no hay sesión y no estamos en modo demo, redirigir a Login preservando la ruta solicitada (ej. /ir/gestor_wwp/...)
   const estaAutenticado = !!session || isDemo;
+
+  // En producción, un usuario autenticado sin fila activa en usuario_rol no ve proyectos (muestra pantalla Sin acceso)
+  if (estaAutenticado && !isDemo && usuarioActual.rol === 'Sin perfil' && location.pathname !== '/login') {
+    return (
+      <div className="min-h-screen w-full bg-background text-foreground flex items-center justify-center p-6 font-sans">
+        <div className="w-full max-w-md bg-card border border-border rounded-3xl p-8 shadow-panel text-center space-y-5">
+          <div className="w-12 h-12 rounded-2xl bg-surface border border-border mx-auto flex items-center justify-center p-2">
+            <img src="/wwp-mark.svg" alt="WWP Mark" className="w-8 h-8 object-contain" />
+          </div>
+          <div className="space-y-2">
+            <h1 className="text-xl font-bold tracking-tight text-foreground">Sin acceso asignado</h1>
+            <p className="text-xs font-mono text-muted-foreground leading-relaxed">
+              Ingresaste como <strong className="text-foreground">{usuarioActual.nombre}</strong> ({usuarioActual.email}), pero tu cuenta aún no tiene un perfil activo asignado en Comando Estelar.
+            </p>
+            <p className="text-xs font-mono text-muted-foreground leading-relaxed">
+              Solicita al administrador que te asigne tu rol y área o proyectos correspondientes.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => cerrarSesion()}
+            className="px-5 py-2.5 rounded-xl bg-terracotta text-white font-mono text-xs font-semibold hover:opacity-95 shadow-cta transition-all cursor-pointer"
+          >
+            Cerrar sesión
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   const loginRedirect = (
     <Navigate
       to="/login"

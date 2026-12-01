@@ -8,7 +8,7 @@ export function useRegistrarVista(vista: string, proyectoId?: string) {
   useEffect(() => {
     // Tomar siempre el email y rol real de la sesión autenticada
     const email = session?.user?.email || usuarioActual?.email || localStorage.getItem('user_email');
-    const rol = usuarioActual?.rol || localStorage.getItem('user_rol') || 'Admin';
+    const rol = usuarioActual?.rol || localStorage.getItem('user_rol') || 'Sin perfil';
 
     if (!email) return;
 
