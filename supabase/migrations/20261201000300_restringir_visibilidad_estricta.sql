@@ -106,7 +106,7 @@ end $$;
 
 -- 4. galaxia_resumen(): devuelve únicamente proyectos autorizados por proyecto_visible()
 --    (0 filas para usuarios sin fila activa en usuario_rol)
---    Conserva estado_origen y columnas canónicas usadas por el Copiloto IA y el frontend.
+--    Incluye todas las columnas canónicas usadas por copiloto_contexto y el frontend.
 drop function if exists public.galaxia_resumen();
 
 create function public.galaxia_resumen()
@@ -123,10 +123,33 @@ returns table (
   puede_ver_detalle boolean,
   estado_origen text,
   codigo_visible text,
+  codigo text,
   fecha_comprometida date,
+  fecha_reproyectada date,
   atraso_dh integer,
+  motivos_semaforo text[],
+  bloqueos_abiertos integer,
+  etapa_actual text,
+  etapa_actual_nombre text,
+  etapas_completadas integer,
+  etapas_total integer,
+  ultima_actualizacion timestamptz,
+  sin_actualizar boolean,
+  alertas_gobierno text[],
   cerrado boolean,
-  cancelado boolean
+  cancelado boolean,
+  objetivo text,
+  prioridad text,
+  impacto text,
+  alcance text,
+  salud_declarada text,
+  proximo_paso text,
+  decisiones_pendientes text,
+  riesgos_texto text,
+  url_principal text,
+  url_origen text,
+  regla_aplicada text,
+  confianza text
 )
 language sql stable security definer set search_path = public as $$
   select
@@ -137,18 +160,42 @@ language sql stable security definer set search_path = public as $$
     c.semaforo::text,
     c.avance_pct::numeric,
     coalesce(c.fecha_reproyectada::date, p.fecha_comprometida),
-    p.nivel_detalle,
+    p.nivel_detalle::text,
     r.nombre,
     public.proyecto_visible(p.id),
     p.estado_origen::text,
     p.codigo_visible,
+    p.codigo_visible,
     p.fecha_comprometida,
-    c.atraso_dh,
+    c.fecha_reproyectada::date,
+    c.atraso_dh::integer,
+    c.motivos_semaforo,
+    coalesce(c.bloqueos_abiertos, 0)::integer,
+    e.nombre,
+    e.nombre,
+    coalesce(c.etapas_completadas, 0)::integer,
+    coalesce(c.etapas_total, 0)::integer,
+    coalesce(c.ultima_actualizacion, p.actualizado_origen_en, p.sincronizado_en),
+    coalesce(c.sin_actualizar, false),
+    c.alertas_gobierno,
     coalesce(c.cerrado, p.fase_macro::text = 'Cerrado', false),
-    coalesce(p.fase_macro::text = 'Cancelado', false)
+    coalesce(p.fase_macro::text = 'Cancelado', false),
+    p.objetivo,
+    p.prioridad::text,
+    p.impacto::text,
+    p.alcance,
+    p.salud_declarada::text,
+    p.proximo_paso,
+    p.decisiones_pendientes,
+    p.riesgos_texto,
+    coalesce(p.url_principal, p.notion_url),
+    coalesce(p.url_principal, p.notion_url),
+    c.regla_aplicada::text,
+    c.confianza::text
   from proyecto p
   left join area a             on a.id = p.area_id
   left join proyecto_calculo c on c.proyecto_id = p.id
+  left join etapa e            on e.id = c.etapa_actual_id
   left join persona r          on r.id = coalesce(p.responsable_comunicar_id, p.responsable_id)
   where coalesce(p.eliminado, false) = false
     and public.app_email() is not null
