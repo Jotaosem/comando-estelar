@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { Shield, ChevronDown, Check } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Shield, ChevronDown, Check, LogOut } from 'lucide-react';
+import { useAuth } from '../auth/AuthProvider';
 
 export interface UsuarioPrueba {
   email: string;
@@ -63,27 +64,45 @@ export const DevUserSelector: React.FC<DevUserSelectorProps> = ({
   onCambiarUsuario,
 }) => {
   const [desplegado, setDesplegado] = useState<boolean>(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const { session, cerrarSesion } = useAuth();
 
-  // En desarrollo local siempre permitimos alternar perfiles con 1 clic
+  // En desarrollo local permitimos alternar perfiles con 1 clic
   const isDevAuth = !import.meta.env.PROD || import.meta.env.DEV || import.meta.env.VITE_DEV_AUTH === 'true';
 
+  useEffect(() => {
+    if (!desplegado) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setDesplegado(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDesplegado(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [desplegado]);
+
+  const mostrarCerrarSesion = Boolean(session || import.meta.env.PROD);
+
   return (
-    <div className="relative z-50">
+    <div ref={containerRef} className="relative z-50">
       <button
         type="button"
-        onClick={() => {
-          if (isDevAuth) {
-            setDesplegado((prev) => !prev);
-          }
-        }}
-        className={`flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-card border border-border text-xs text-foreground transition-all shadow-sm font-mono ${
-          isDevAuth ? 'hover:bg-surface cursor-pointer' : 'cursor-default'
-        } ${
+        onClick={() => setDesplegado((prev) => !prev)}
+        className={`flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-card border border-border text-xs text-foreground hover:bg-surface cursor-pointer transition-all shadow-sm font-mono ${
           desplegado ? 'ring-2 ring-terracotta border-terracotta' : ''
         }`}
+        aria-expanded={desplegado}
+        aria-haspopup="menu"
         title={
           isDevAuth
-            ? 'Clic para alternar perfil de usuario (Admin, Gerencia, Gerente de Área, Solicitante, Ejecutor, Sin perfil)'
+            ? 'Clic para alternar perfil de usuario o cerrar sesión'
             : `${usuarioActual?.nombre || usuarioActual?.email} · ${obtenerRolDisplay(usuarioActual?.rol)}`
         }
       >
@@ -99,60 +118,95 @@ export const DevUserSelector: React.FC<DevUserSelectorProps> = ({
             {usuarioActual?.area ? ` · ${usuarioActual.area}` : ''}
           </div>
         </div>
-        {isDevAuth && (
-          <ChevronDown className={`w-3.5 h-3.5 text-muted-foreground transition-transform ${desplegado ? 'rotate-180' : ''}`} />
-        )}
+        <ChevronDown
+          className={`w-3.5 h-3.5 text-muted-foreground transition-transform ${
+            desplegado ? 'rotate-180' : ''
+          }`}
+        />
       </button>
 
       {desplegado && (
-        <>
-          <div
-            className="fixed inset-0 z-40 cursor-default"
-            onClick={() => setDesplegado(false)}
-          />
-          <div className="absolute right-0 mt-2 w-80 rounded-2xl bg-card border border-border shadow-panel z-50 overflow-hidden font-mono text-xs animate-in fade-in zoom-in-95">
-            <div className="px-3 py-2 bg-surface border-b border-border text-[10px] text-terracotta font-bold uppercase tracking-wider flex items-center justify-between">
-              <span>Alternar Perfil de Prueba</span>
-              <span className="text-[9px] text-muted-foreground lowercase">1 clic</span>
+        <div
+          role="menu"
+          className="absolute right-0 mt-2 w-72 rounded-2xl bg-card border border-border shadow-panel backdrop-blur-xl py-2 font-mono text-xs animate-in fade-in slide-in-from-top-2 duration-150"
+        >
+          {/* Resumen de sesión actual */}
+          <div className="px-3.5 py-2.5 border-b border-border space-y-0.5">
+            <div className="font-sans font-bold text-sm text-foreground truncate">
+              {usuarioActual?.nombre || 'Usuario'}
             </div>
-            <div className="p-1 space-y-0.5 max-h-[360px] overflow-y-auto">
-              {USUARIOS_SEED.map((u) => {
-                const isSelected = u.email === usuarioActual?.email || u.rol === usuarioActual?.rol;
-                return (
-                  <button
-                    key={u.email}
-                    type="button"
-                    onClick={() => {
-                      onCambiarUsuario(u);
-                      setDesplegado(false);
-                    }}
-                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition-colors cursor-pointer ${
-                      isSelected
-                        ? 'bg-muted text-foreground border border-border-strong font-semibold'
-                        : 'text-foreground hover:bg-surface'
-                    }`}
-                  >
-                    <div className="min-w-0 pr-2">
-                      <div className="font-semibold flex items-center gap-1.5">
-                        <span className="truncate">{u.nombre}</span>
-                      </div>
-                      <div className="text-[10px] text-muted-foreground flex items-center gap-1 mt-0.5">
-                        <span className="text-terracotta font-medium">{obtenerRolDisplay(u.rol)}</span>
-                        {u.area && <span>· Área: {u.area}</span>}
-                      </div>
-                    </div>
-                    {isSelected && (
-                      <Check className="w-4 h-4 text-terracotta shrink-0" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="p-2 bg-surface/50 border-t border-border text-[10px] text-muted-foreground text-center">
-              Ajusta permisos de galaxia, tabla y detalle al instante
+            {usuarioActual?.email && (
+              <div className="text-[11px] text-muted-foreground truncate">
+                {usuarioActual.email}
+              </div>
+            )}
+            <div className="text-[10px] text-terracotta font-semibold uppercase tracking-wider pt-0.5">
+              {obtenerRolDisplay(usuarioActual?.rol)}
+              {usuarioActual?.area ? ` · ${usuarioActual.area}` : ''}
             </div>
           </div>
-        </>
+
+          {/* Selector de perfiles solo en desarrollo local */}
+          {isDevAuth && (
+            <>
+              <div className="px-3.5 py-1.5 border-b border-border text-[10px] text-muted-foreground uppercase tracking-wider bg-surface/50">
+                Cambiar perfil de prueba (Dev)
+              </div>
+              <div className="max-h-60 overflow-y-auto divide-y divide-border/50">
+                {USUARIOS_SEED.map((u) => {
+                  const isSelected = u.email === usuarioActual?.email || u.rol === usuarioActual?.rol;
+                  return (
+                    <button
+                      key={u.email}
+                      type="button"
+                      onClick={() => {
+                        onCambiarUsuario(u);
+                        setDesplegado(false);
+                      }}
+                      className={`w-full text-left px-3.5 py-2 flex items-start justify-between gap-2 transition-colors hover:bg-surface ${
+                        isSelected ? 'bg-surface/80' : ''
+                      }`}
+                    >
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-bold text-foreground text-[11px] truncate">
+                            {u.nombre}
+                          </span>
+                          <span className="text-[9px] text-terracotta uppercase shrink-0">
+                            {obtenerRolDisplay(u.rol)}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-muted-foreground truncate">
+                          {u.email}
+                          {u.area ? ` · ${u.area}` : ''}
+                        </div>
+                      </div>
+                      {isSelected && <Check className="w-3.5 h-3.5 text-terracotta shrink-0 mt-1" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+
+          {/* Cerrar sesión dentro del menú de usuario */}
+          {mostrarCerrarSesion && (
+            <div className="pt-1.5 px-2 border-t border-border mt-1">
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setDesplegado(false);
+                  void cerrarSesion();
+                }}
+                className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-left text-xs font-semibold text-health-red hover:bg-health-red-soft transition-colors cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5 shrink-0" />
+                <span>Cerrar sesión</span>
+              </button>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

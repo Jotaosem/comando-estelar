@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRegistrarVista } from '../hooks/useRegistrarVista';
 import type { UsuarioPrueba } from '../components/DevUserSelector';
 import { supabase } from '../lib/supabase';
@@ -14,7 +15,8 @@ import {
   Plus,
   RefreshCw,
   AlertTriangle,
-  ExternalLink
+  ExternalLink,
+  Save,
 } from 'lucide-react';
 
 interface AdminPageProps {
@@ -81,9 +83,13 @@ interface ProyectoItem {
 
 export const AdminPage: React.FC<AdminPageProps> = ({ usuarioActual }) => {
   useRegistrarVista('admin');
+  const queryClient = useQueryClient();
 
   const [tabActiva, setTabActiva] = useState<TabAdmin>('metricas');
   const [cargando, setCargando] = useState(false);
+  const [sincronizandoGestor, setSincronizandoGestor] = useState(false);
+  const [webhookGestorUrl, setWebhookGestorUrl] = useState('');
+  const [guardandoWebhook, setGuardandoWebhook] = useState(false);
   const [mensajeExito, setMensajeExito] = useState<string | null>(null);
   const [mensajeError, setMensajeError] = useState<string | null>(null);
 
@@ -136,9 +142,18 @@ export const AdminPage: React.FC<AdminPageProps> = ({ usuarioActual }) => {
       }));
       setAliases(aliasList);
 
-      // 3. Fuentes
+      // 3. Fuentes + parámetro webhook_sync_gestor
       const { data: fuentesData } = await supabase.from('fuente').select('*');
       setFuentes((fuentesData as FuenteEstadoItem[]) || []);
+
+      const { data: paramWebhook } = await supabase
+        .from('parametro')
+        .select('valor')
+        .eq('clave', 'webhook_sync_gestor')
+        .maybeSingle();
+      if (paramWebhook && typeof paramWebhook.valor === 'string') {
+        setWebhookGestorUrl(paramWebhook.valor);
+      }
 
       // 4. Sync Ejecuciones
       const { data: syncData } = await supabase
@@ -185,7 +200,76 @@ export const AdminPage: React.FC<AdminPageProps> = ({ usuarioActual }) => {
 
   const mostrarExito = (msg: string) => {
     setMensajeExito(msg);
-    setTimeout(() => setMensajeExito(null), 3000);
+    setTimeout(() => setMensajeExito(null), 5000);
+  };
+
+  const handleGuardarWebhookGestor = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const urlLimpia = webhookGestorUrl.trim();
+    if (!/^https?:\/\//i.test(urlLimpia)) {
+      setMensajeError('Ingresa una URL válida de Webhook n8n (debe iniciar con https://).');
+      return;
+    }
+    setGuardandoWebhook(true);
+    setMensajeError(null);
+    try {
+      const { error } = await supabase.from('parametro').upsert({
+        clave: 'webhook_sync_gestor',
+        valor: urlLimpia,
+        descripcion: 'URL del Webhook n8n para sincronización manual con WWP Gestor Documental',
+      });
+      if (error) throw error;
+      mostrarExito('URL de webhook para WWP Gestor guardada correctamente.');
+    } catch (err: unknown) {
+      setMensajeError((err as Error).message || 'No se pudo guardar la URL del webhook.');
+    } finally {
+      setGuardandoWebhook(false);
+    }
+  };
+
+  const handleSincronizarGestor = async () => {
+    setSincronizandoGestor(true);
+    setMensajeError(null);
+    setMensajeExito(null);
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (session?.access_token) {
+        headers['Authorization'] = `Bearer ${session.access_token}`;
+      }
+
+      const res = await fetch('/api/sync-gestor', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers,
+      });
+
+      const payload = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        message?: string;
+      };
+
+      if (!res.ok) {
+        if (payload.error === 'missing_webhook_url') {
+          setTabActiva('fuentes');
+        }
+        throw new Error(payload.message || `Error HTTP ${res.status} al sincronizar con WWP Gestor.`);
+      }
+
+      await queryClient.invalidateQueries({ queryKey: ['proyectos'] });
+      window.dispatchEvent(new Event('comando-estelar:sync-updated'));
+      await cargarDatos();
+      mostrarExito('Sincronización con WWP Gestor ejecutada correctamente. Datos actualizados.');
+    } catch (err: unknown) {
+      setMensajeError((err as Error).message || 'No se pudo iniciar la sincronización con WWP Gestor.');
+    } finally {
+      setSincronizandoGestor(false);
+    }
   };
 
   const exportarCSV = () => {
@@ -336,8 +420,18 @@ export const AdminPage: React.FC<AdminPageProps> = ({ usuarioActual }) => {
             Gestión de usuarios, fuentes, áreas canónicas, duplicados y métricas del piloto.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
+            type="button"
+            onClick={handleSincronizarGestor}
+            disabled={sincronizandoGestor}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-terracotta text-white text-xs font-semibold hover:opacity-95 shadow-cta transition-all disabled:opacity-60 cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${sincronizandoGestor ? 'animate-spin' : ''}`} />
+            {sincronizandoGestor ? 'Sincronizando Gestor...' : 'Sincronizar WWP Gestor'}
+          </button>
+          <button
+            type="button"
             onClick={cargarDatos}
             disabled={cargando}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-card border border-border text-xs font-semibold text-foreground hover:bg-muted shadow-sm transition-colors"
@@ -346,6 +440,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ usuarioActual }) => {
             Actualizar
           </button>
           <button
+            type="button"
             onClick={exportarCSV}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-card border border-border text-xs font-semibold text-foreground hover:bg-muted shadow-sm transition-colors"
           >
@@ -653,6 +748,54 @@ export const AdminPage: React.FC<AdminPageProps> = ({ usuarioActual }) => {
       {/* TAB 3: FUENTES */}
       {tabActiva === 'fuentes' && (
         <div className="space-y-6">
+          {/* Control de sincronización manual con WWP Gestor */}
+          <div className="p-5 bg-card border border-border rounded-2xl shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-foreground uppercase tracking-wider">
+                  Sincronización Manual · WWP Gestor Documental (N3)
+                </h3>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Ejecuta el flujo de n8n bajo demanda para traer proyectos, etapas, tareas y bloqueos desde WWP Gestor.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleSincronizarGestor}
+                disabled={sincronizandoGestor}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-terracotta text-white text-xs font-semibold hover:opacity-95 shadow-cta transition-all disabled:opacity-60 shrink-0 cursor-pointer"
+              >
+                <RefreshCw className={`w-4 h-4 ${sincronizandoGestor ? 'animate-spin' : ''}`} />
+                {sincronizandoGestor ? 'Sincronizando con WWP Gestor...' : 'Sincronizar ahora con WWP Gestor'}
+              </button>
+            </div>
+
+            <form onSubmit={handleGuardarWebhookGestor} className="pt-3 border-t border-border flex flex-col sm:flex-row gap-2.5">
+              <div className="flex-1">
+                <label className="block text-[11px] font-mono text-muted-foreground mb-1">
+                  URL Webhook de producción de n8n (parametro: webhook_sync_gestor)
+                </label>
+                <input
+                  type="url"
+                  placeholder="https://tu-n8n.prontopaga.com/webhook/sync-gestor-documental"
+                  value={webhookGestorUrl}
+                  onChange={e => setWebhookGestorUrl(e.target.value)}
+                  className="w-full px-3 py-2 bg-background border border-border rounded-lg text-foreground focus:outline-none focus:border-terracotta font-mono text-xs"
+                />
+              </div>
+              <div className="flex items-end">
+                <button
+                  type="submit"
+                  disabled={guardandoWebhook}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-surface border border-border text-xs font-semibold text-foreground hover:bg-muted transition-colors disabled:opacity-60 cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5 text-terracotta" />
+                  {guardandoWebhook ? 'Guardando...' : 'Guardar Webhook'}
+                </button>
+              </div>
+            </form>
+          </div>
+
           {/* Tarjetas de Fuentes */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {fuentes.map(f => (

@@ -16,7 +16,21 @@
       "name": "3x al dia (L-V 08, 13, 18)",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [160, 320]
+      "position": [160, 260]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "sync-gestor-documental",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "webhook-manual-trigger",
+      "name": "Webhook Sync Manual (Admin)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "webhookId": "sync-gestor-documental",
+      "position": [160, 420]
     },
     {
       "parameters": {
@@ -262,6 +276,11 @@
   ],
   "connections": {
     "3x al dia (L-V 08, 13, 18)": {
+      "main": [
+        [{ "node": "Query Projects Gestor", "type": "main", "index": 0 }]
+      ]
+    },
+    "Webhook Sync Manual (Admin)": {
       "main": [
         [{ "node": "Query Projects Gestor", "type": "main", "index": 0 }]
       ]
