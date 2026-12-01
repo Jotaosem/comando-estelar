@@ -1,5 +1,5 @@
 {
-  "name": "Sync Gestor Documental a Comando Estelar",
+  "name": "Sync Gestor Documental (N3) -> Comando Estelar",
   "nodes": [
     {
       "parameters": {
@@ -7,122 +7,171 @@
           "interval": [
             {
               "field": "cronExpression",
-              "expression": "0 */4 * * *"
+              "expression": "0 8,13,18 * * 1-5"
             }
           ]
         }
       },
       "id": "cron-trigger",
-      "name": "Cada 4 Horas",
+      "name": "3x al dia (L-V 08, 13, 18)",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [200, 300]
+      "position": [160, 320]
     },
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT * FROM public.projects WHERE status <> 'ARCHIVADO';"
+        "query": "select id, organization_id, code, name, short_description, objective, area, leader_id, responsible_id, sponsor_id, requesting_area_id, sponsor_area_id, status::text as status, start_date, target_date, committed_target_date, actual_end, closure_approved_at, updated_at from public.projects order by code nulls last, id;"
       },
       "id": "postgres-projects",
       "name": "Query Projects Gestor",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
-      "position": [440, 200],
+      "alwaysOutputData": true,
+      "position": [380, 320],
       "credentials": {
         "postgres": {
           "id": "gestor_documental_db",
-          "name": "PostgreSQL Gestor Documental (ce_reader)"
+          "name": "PostgreSQL Gestor Documental (wwp_lectura)"
         }
       }
     },
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT * FROM public.project_phases ORDER BY project_id, position ASC;"
+        "query": "select id, project_id, code, name, objective, position, planned_start, planned_end, gate, gate_status, updated_at from public.project_phases order by project_id, position asc, id;"
       },
       "id": "postgres-phases",
       "name": "Query Phases Gestor",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
-      "position": [440, 320],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "position": [580, 320],
       "credentials": {
         "postgres": {
           "id": "gestor_documental_db",
-          "name": "PostgreSQL Gestor Documental (ce_reader)"
+          "name": "PostgreSQL Gestor Documental (wwp_lectura)"
         }
       }
     },
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT * FROM public.project_tasks WHERE status <> 'CANCELADA';"
+        "query": "select id, project_id, phase_id, code, name, owner_id, status::text as status, priority::text as priority, duration_days, position, planned_start, planned_end, actual_start, actual_end, completed_at, updated_at from public.project_tasks where status::text <> 'CANCELADA' order by project_id, phase_id, position asc, id;"
       },
       "id": "postgres-tasks",
       "name": "Query Tasks Gestor",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
-      "position": [440, 440],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "position": [780, 320],
       "credentials": {
         "postgres": {
           "id": "gestor_documental_db",
-          "name": "PostgreSQL Gestor Documental (ce_reader)"
+          "name": "PostgreSQL Gestor Documental (wwp_lectura)"
         }
       }
     },
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT * FROM public.blockers;"
+        "query": "select id, project_id, task_id, description, owner_id, started_at, resolved_at, status::text as status, updated_at from public.blockers order by project_id, started_at asc;"
       },
       "id": "postgres-blockers",
       "name": "Query Blockers Gestor",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
-      "position": [440, 560],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "position": [980, 320],
       "credentials": {
         "postgres": {
           "id": "gestor_documental_db",
-          "name": "PostgreSQL Gestor Documental (ce_reader)"
+          "name": "PostgreSQL Gestor Documental (wwp_lectura)"
         }
       }
     },
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT * FROM public.profiles WHERE active = true;"
+        "query": "select id, organization_id, email, full_name, initials, role::text as role, title, area, capacity_hours, active, executive_evaluator, created_at, updated_at from public.profiles order by id;"
       },
       "id": "postgres-profiles",
       "name": "Query Profiles Gestor",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
-      "position": [440, 680],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "position": [1180, 320],
       "credentials": {
         "postgres": {
           "id": "gestor_documental_db",
-          "name": "PostgreSQL Gestor Documental (ce_reader)"
+          "name": "PostgreSQL Gestor Documental (wwp_lectura)"
         }
       }
     },
     {
       "parameters": {
-        "jsCode": "const projects = $('Query Projects Gestor').all().map(i => i.json);\nconst phases = $('Query Phases Gestor').all().map(i => i.json);\nconst tasks = $('Query Tasks Gestor').all().map(i => i.json);\nconst blockers = $('Query Blockers Gestor').all().map(i => i.json);\nconst profiles = $('Query Profiles Gestor').all().map(i => i.json);\n\n// Mapeo canónico a contrato de Comando Estelar\nconst profilesMap = new Map(profiles.map(p => [p.id, p]));\n\nconst proyectosCanonicos = projects.map(p => {\n  const leader = profilesMap.get(p.leader_id) || {};\n  return {\n    notion_id: 'gestor_' + p.id,\n    nombre: p.name || 'Sin título',\n    codigo: p.code || null,\n    area_solicitante: p.requesting_area_name || 'Innovación',\n    responsable_nombre: leader.full_name || 'Sin asignar',\n    responsable_email: (leader.email || '').toLowerCase(),\n    fecha_comprometida: p.committed_target_date || p.target_delivery_date || null,\n    notion_url: 'https://gestor.wwp.cl/projects/' + (p.code || p.id)\n  };\n});\n\nreturn [{\n  json: {\n    fuente: 'gestor_wwp',\n    leido_en: new Date().toISOString(),\n    proyectos: proyectosCanonicos,\n    etapas: phases,\n    tareas: tasks,\n    bloqueos: blockers\n  }\n}];"
+        "operation": "executeQuery",
+        "query": "select id, name, code, active from public.sponsor_areas order by name;"
       },
-      "id": "adaptador-normalizador",
-      "name": "Normalizar Payload Canónico",
+      "id": "postgres-areas",
+      "name": "Query Sponsor Areas Gestor",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "position": [1380, 320],
+      "credentials": {
+        "postgres": {
+          "id": "gestor_documental_db",
+          "name": "PostgreSQL Gestor Documental (wwp_lectura)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select sponsor_id, sponsor_email, sponsor_name, sponsor_role::text as sponsor_role, sponsor_active, project_id, project_code, project_name, project_status::text as project_status from reporting.sponsor_projects order by project_id, sponsor_email;"
+      },
+      "id": "postgres-sponsors",
+      "name": "Query Sponsor Projects Gestor",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "position": [1580, 320],
+      "credentials": {
+        "postgres": {
+          "id": "gestor_documental_db",
+          "name": "PostgreSQL Gestor Documental (wwp_lectura)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Ver código completo en n8n/n8n_adaptador_gestor.js\nconst FUENTE = 'gestor_wwp';\nconst RUN_ID = `${FUENTE}-${$execution.id}-${new Date().toISOString()}`;\nconst URL_BASE_GESTOR = '';\n\nconst toIsoDate = (v) => {\n  if (!v) return null;\n  if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v.toISOString().slice(0, 10);\n  const m = String(v).trim().match(/^\\d{4}-\\d{2}-\\d{2}/);\n  return m ? m[0] : null;\n};\nconst toIsoTs = (v) => (v instanceof Date ? v.toISOString() : (v ? String(v).trim() : null));\nconst safeAll = (name) => {\n  try { return $(name).all().map((i) => i.json).filter((j) => j && Object.keys(j).length > 0); } catch { return []; }\n};\n\nconst projects = safeAll('Query Projects Gestor');\nconst phases = safeAll('Query Phases Gestor');\nconst tasks = safeAll('Query Tasks Gestor');\nconst blockers = safeAll('Query Blockers Gestor');\nconst profiles = safeAll('Query Profiles Gestor');\nconst sponsorAreas = safeAll('Query Sponsor Areas Gestor');\nconst sponsorProjects = safeAll('Query Sponsor Projects Gestor');\n\nconst profilesById = new Map(profiles.filter((p) => p.id).map((p) => [String(p.id), p]));\nconst areasById = new Map(sponsorAreas.filter((a) => a.id && a.name).map((a) => [String(a.id), String(a.name).trim()]));\nconst tasksByPhase = new Map();\nconst taskPhaseById = new Map();\nfor (const t of tasks) {\n  const pid = t.phase_id ? String(t.phase_id) : '';\n  if (pid) {\n    const arr = tasksByPhase.get(pid) || [];\n    arr.push(t);\n    tasksByPhase.set(pid, arr);\n    if (t.id) taskPhaseById.set(String(t.id), pid);\n  }\n}\n\nconst derivarFase = (tf) => {\n  const act = tf.filter((t) => String(t.status || '').toUpperCase() !== 'CANCELADA');\n  if (!act.length) return { estado: 'Pendiente', inicio_real: null, fin_real: null };\n  const st = act.map((t) => String(t.status || '').toUpperCase());\n  const todasFin = st.every((s) => s === 'FINALIZADA');\n  const hayBloq = st.some((s) => s === 'BLOQUEADA');\n  const hayCurso = st.some((s) => s === 'EN_CURSO' || s === 'EN_REVISION' || s === 'FINALIZADA');\n  const inicios = act.map((t) => toIsoDate(t.actual_start)).filter(Boolean).sort();\n  const fines = act.map((t) => toIsoDate(t.actual_end || t.completed_at)).filter(Boolean).sort();\n  const inicio_real = inicios[0] || null;\n  const fin_real = todasFin && fines.length ? fines[fines.length - 1] : null;\n  if (todasFin) return { estado: 'Completada', inicio_real, fin_real };\n  if (hayBloq) return { estado: 'Bloqueada', inicio_real, fin_real: null };\n  if (hayCurso) return { estado: 'En curso', inicio_real, fin_real: null };\n  return { estado: 'Pendiente', inicio_real, fin_real: null };\n};\n\nconst filas = [];\nfor (const p of profiles) {\n  const email = String(p.email || '').trim().toLowerCase();\n  if (!email) continue;\n  filas.push({ run_id: RUN_ID, fuente_codigo: FUENTE, entidad: 'perfil', id_origen: String(p.id || email), payload: { email, nombre: String(p.full_name || '').trim() || email.split('@')[0], rol_origen: String(p.role || '').trim(), titulo: p.title || null, area: p.area || null, activo: p.active !== false } });\n}\nfor (const p of projects) {\n  const resp = profilesById.get(String(p.responsible_id || '')) || profilesById.get(String(p.leader_id || '')) || null;\n  const sponsor = profilesById.get(String(p.sponsor_id || '')) || null;\n  const aSol = areasById.get(String(p.requesting_area_id || '')) || null;\n  const aSp = areasById.get(String(p.sponsor_area_id || '')) || null;\n  const codigo = p.code ? String(p.code).trim() : null;\n  filas.push({ run_id: RUN_ID, fuente_codigo: FUENTE, entidad: 'proyecto', id_origen: String(p.id), payload: { codigo, nombre: String(p.name || 'Sin título').trim(), descripcion: p.short_description || null, objetivo: p.objective || null, estado: String(p.status || 'ACTIVO').trim(), area_solicitante: aSol || aSp || p.area || 'Innovación', area_sponsor: aSp || aSol || p.area || null, area: p.area || null, responsable_nombre: resp?.full_name || null, responsable_email: resp?.email ? String(resp.email).trim().toLowerCase() : null, sponsor_nombre: sponsor?.full_name || null, sponsor_email: sponsor?.email ? String(sponsor.email).trim().toLowerCase() : null, fecha_inicio: toIsoDate(p.start_date), fecha_comprometida: toIsoDate(p.committed_target_date || p.target_date), fecha_objetivo_origen: toIsoDate(p.target_date), fecha_fin_real: toIsoDate(p.actual_end || p.closure_approved_at), url: URL_BASE_GESTOR ? `${URL_BASE_GESTOR}/projects/${codigo || p.id}` : null, actualizado_en: toIsoTs(p.updated_at) } });\n}\nfor (const f of phases) {\n  const der = derivarFase(tasksByPhase.get(String(f.id)) || []);\n  filas.push({ run_id: RUN_ID, fuente_codigo: FUENTE, entidad: 'etapa', id_origen: String(f.id), payload: { proyecto_id_origen: String(f.project_id), codigo: f.code || null, nombre: String(f.name || 'Fase').trim(), orden: Number(f.position ?? 1), estado: der.estado, inicio_plan: toIsoDate(f.planned_start), fin_plan: toIsoDate(f.planned_end), inicio_real: der.inicio_real, fin_real: der.fin_real, gate_estado: f.gate_status || null, actualizado_en: toIsoTs(f.updated_at) } });\n}\nfor (const t of tasks) {\n  const owner = profilesById.get(String(t.owner_id || '')) || null;\n  filas.push({ run_id: RUN_ID, fuente_codigo: FUENTE, entidad: 'tarea', id_origen: String(t.id), payload: { proyecto_id_origen: String(t.project_id), etapa_id_origen: String(t.phase_id), codigo: t.code || null, nombre: String(t.name || 'Tarea').trim(), estado: String(t.status || 'PENDIENTE').trim(), prioridad: t.priority || null, responsable_nombre: owner?.full_name || null, responsable_email: owner?.email ? String(owner.email).trim().toLowerCase() : null, inicio_plan: toIsoDate(t.planned_start), fin_plan: toIsoDate(t.planned_end), inicio_real: toIsoDate(t.actual_start), fin_real: toIsoDate(t.actual_end || t.completed_at) } });\n}\nfor (const b of blockers) {\n  const owner = profilesById.get(String(b.owner_id || '')) || null;\n  filas.push({ run_id: RUN_ID, fuente_codigo: FUENTE, entidad: 'bloqueo', id_origen: String(b.id), payload: { proyecto_id_origen: String(b.project_id), etapa_id_origen: b.task_id ? taskPhaseById.get(String(b.task_id)) || null : null, tarea_id_origen: b.task_id ? String(b.task_id) : null, descripcion: String(b.description || 'Bloqueo operativo').trim(), area_destraba: owner?.area || null, responsable_nombre: owner?.full_name || null, responsable_email: owner?.email ? String(owner.email).trim().toLowerCase() : null, fecha_apertura: toIsoDate(b.started_at), fecha_cierre: toIsoDate(b.resolved_at), estado: String(b.status || 'ACTIVO').trim() } });\n}\nfor (const sp of sponsorProjects) {\n  const email = String(sp.sponsor_email || '').trim().toLowerCase();\n  if (!email || !sp.project_id) continue;\n  filas.push({ run_id: RUN_ID, fuente_codigo: FUENTE, entidad: 'sponsor_proyecto', id_origen: `${sp.project_id}:${email}`, payload: { proyecto_id_origen: String(sp.project_id), sponsor_email: email, sponsor_nombre: sp.sponsor_name || null, sponsor_role: sp.sponsor_role || null, sponsor_active: sp.sponsor_active !== false, project_code: sp.project_code || null } });\n}\n\nconst lotes = [];\nfor (let i = 0; i < filas.length; i += 250) {\n  lotes.push({ run_id: RUN_ID, fuente: FUENTE, lote_index: Math.floor(i / 250) + 1, filas: filas.slice(i, i + 250) });\n}\nreturn lotes.map((lote) => ({ json: lote }));"
+      },
+      "id": "adaptador-gestor",
+      "name": "Adaptador Gestor -> Canonico",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [720, 440]
+      "position": [1800, 320]
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.SUPABASE_URL }}/functions/v1/sync-ingest",
+        "url": "https://vagczftkcjoaikuvirco.supabase.co/rest/v1/ingesta_cruda?on_conflict=run_id,fuente_codigo,entidad,id_origen",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
-              "name": "x-sync-secret",
-              "value": "={{ $env.SYNC_SECRET }}"
+              "name": "Prefer",
+              "value": "resolution=merge-duplicates,return=minimal"
             },
             {
               "name": "Content-Type",
@@ -131,42 +180,140 @@
           ]
         },
         "sendBody": true,
-        "bodyParameters": {
-          "parameters": []
-        },
-        "jsonBody": "={{ JSON.stringify($json) }}"
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.filas) }}"
       },
-      "id": "post-sync-ingest",
-      "name": "POST sync-ingest Comando Estelar",
+      "id": "post-ingesta-cruda",
+      "name": "POST ingesta_cruda (lotes)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [960, 440]
+      "position": [2020, 320],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "supabase_ce_service_role",
+          "name": "Supabase Comando Estelar (service_role)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://vagczftkcjoaikuvirco.supabase.co/rest/v1/rpc/procesar_ingesta_gestor",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ p_run_id: $('Adaptador Gestor -> Canonico').first().json.run_id, p_completo: true }) }}"
+      },
+      "id": "rpc-procesar-gestor",
+      "name": "RPC procesar_ingesta_gestor",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "position": [2240, 320],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "supabase_ce_service_role",
+          "name": "Supabase Comando Estelar (service_role)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://vagczftkcjoaikuvirco.supabase.co/rest/v1/rpc/recalcular_n3",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ p_proyectos: $json.proyectos_afectados || null }) }}"
+      },
+      "id": "rpc-recalcular-n3",
+      "name": "RPC recalcular_n3",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "position": [2460, 320],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "supabase_ce_service_role",
+          "name": "Supabase Comando Estelar (service_role)"
+        }
+      }
     }
   ],
   "connections": {
-    "Cada 4 Horas": {
+    "3x al dia (L-V 08, 13, 18)": {
       "main": [
-        [
-          { "node": "Query Projects Gestor", "type": "main", "index": 0 },
-          { "node": "Query Phases Gestor", "type": "main", "index": 0 },
-          { "node": "Query Tasks Gestor", "type": "main", "index": 0 },
-          { "node": "Query Blockers Gestor", "type": "main", "index": 0 },
-          { "node": "Query Profiles Gestor", "type": "main", "index": 0 }
-        ]
+        [{ "node": "Query Projects Gestor", "type": "main", "index": 0 }]
+      ]
+    },
+    "Query Projects Gestor": {
+      "main": [
+        [{ "node": "Query Phases Gestor", "type": "main", "index": 0 }]
+      ]
+    },
+    "Query Phases Gestor": {
+      "main": [
+        [{ "node": "Query Tasks Gestor", "type": "main", "index": 0 }]
+      ]
+    },
+    "Query Tasks Gestor": {
+      "main": [
+        [{ "node": "Query Blockers Gestor", "type": "main", "index": 0 }]
+      ]
+    },
+    "Query Blockers Gestor": {
+      "main": [
+        [{ "node": "Query Profiles Gestor", "type": "main", "index": 0 }]
       ]
     },
     "Query Profiles Gestor": {
       "main": [
-        [
-          { "node": "Normalizar Payload Canónico", "type": "main", "index": 0 }
-        ]
+        [{ "node": "Query Sponsor Areas Gestor", "type": "main", "index": 0 }]
       ]
     },
-    "Normalizar Payload Canónico": {
+    "Query Sponsor Areas Gestor": {
       "main": [
-        [
-          { "node": "POST sync-ingest Comando Estelar", "type": "main", "index": 0 }
-        ]
+        [{ "node": "Query Sponsor Projects Gestor", "type": "main", "index": 0 }]
+      ]
+    },
+    "Query Sponsor Projects Gestor": {
+      "main": [
+        [{ "node": "Adaptador Gestor -> Canonico", "type": "main", "index": 0 }]
+      ]
+    },
+    "Adaptador Gestor -> Canonico": {
+      "main": [
+        [{ "node": "POST ingesta_cruda (lotes)", "type": "main", "index": 0 }]
+      ]
+    },
+    "POST ingesta_cruda (lotes)": {
+      "main": [
+        [{ "node": "RPC procesar_ingesta_gestor", "type": "main", "index": 0 }]
+      ]
+    },
+    "RPC procesar_ingesta_gestor": {
+      "main": [
+        [{ "node": "RPC recalcular_n3", "type": "main", "index": 0 }]
       ]
     }
   }

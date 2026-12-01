@@ -12,7 +12,9 @@
     "supabase:reset": "npx supabase db reset",
     "test:reglas": "deno test --allow-read supabase/functions/_shared/__tests__/",
     "test:e2e": "npm --prefix app run test:e2e",
-    "sync:local": "deno run --allow-net --allow-read --allow-env scripts/sync-local.ts"
+    "sync:local": "deno run --allow-net --allow-read --allow-env scripts/sync-local.ts",
+    "sync:gestor:dry": "deno run --node-modules-dir=none --allow-net --allow-read --allow-env scripts/sync-gestor.ts --dry-run",
+    "sync:gestor": "deno run --node-modules-dir=none --allow-net --allow-read --allow-env scripts/sync-gestor.ts"
   },
   "keywords": [],
   "author": "",

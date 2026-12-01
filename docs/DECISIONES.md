@@ -38,3 +38,12 @@ Documento de registro de decisiones de diseño e implementación del prototipo "
 - **Fecha**: 2026-11-17
 - **Contexto**: Sistemas externos como el Gestor o Slack requieren deep-linking directo a proyectos (`/ir/:fuente/:id`), y el rol Admin necesita gestionar usuarios (`usuario_rol`, `usuario_area`), fuentes (`v_fuente_estado`), áreas canónicas (`area`, `area_alias`) y vinculación manual de duplicados (`proyecto_fuente`).
 - **Decisión**: Se implementa la ruta `/ir/:fuente/:id` que resuelve de forma idempotente tanto por `proyecto_fuente.id_origen` como por `codigo_visible`, mostrando un estado vacío estándar si no existe. El panel `/admin` implementa pestañas (Métricas, Usuarios, Fuentes, Áreas, Duplicados) y restringe su acceso a usuarios sin rol Admin. La fuente `gestor_wwp` (N3) se deja declarada como interfaz con un TODO en `src/ingesta/adaptadores/gestor.ts` ya que permanece inactiva para el piloto.
+
+## D008: Integración aditiva de WWP Gestor Documental (N3) vía Session Pooler
+- **Fecha**: 2026-12-01
+- **Contexto**: Se recibió acceso de solo lectura por PostgreSQL Session Pooler (`aws-0-us-east-1.pooler.supabase.com:5432`) a las tablas `public.projects`, `public.project_phases`, `public.project_tasks`, `public.blockers`, `public.profiles` (con columnas explícitas; `SELECT *` bloqueado por 2 columnas internas excluidas), `public.sponsor_areas` y `reporting.sponsor_projects`. Límite: máx. 5 conexiones simultáneas y 30 s por consulta.
+- **Decisión**:
+  - La fuente `gestor_wwp` (N3, prioridad 100) **coexiste** con `notion_seguimiento` (N1, prioridad 10); no reemplaza ni elimina proyectos exclusivos de Notion. Si un proyecto existe en ambas fuentes y comparte código (`codigo_visible`/`codigo_origen`), `gestor_wwp` lidera la estructura N3 mientras Notion mantiene sus campos propios (`proximo_paso`, `decisiones_pendientes`, `riesgos_texto`).
+  - Se agrega migración aditiva `supabase/migrations/20261201000100_ingesta_gestor_n3.sql` con las áreas faltantes del Gestor, las RPCs `procesar_ingesta_gestor` (ingesta N3 + sponsors en `usuario_proyecto` sin pisar roles asignados por Admin) y `recalcular_n3` (reglas completas de `AGENTS.md` sección 6).
+  - Tanto `scripts/sync-gestor.ts` (Deno CLI) como `n8n/wf_sync_gestor_documental.json` ejecutan las 7 consultas de forma **secuencial** (1 sola conexión simultánea, timeout 25 s) y con columnas explícitas en `public.profiles`.
+  - Ninguna credencial se almacena en el repositorio; se usan `.env` local (ignorado por git) y credenciales por nombre en n8n.
