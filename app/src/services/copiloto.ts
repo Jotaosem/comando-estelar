@@ -48,8 +48,8 @@ export async function preguntarCopiloto({
     sessionData?.session?.access_token ||
     (typeof window !== 'undefined' && (window as any).__MOCK_ACCESS_TOKEN__);
 
-  // Si no hay token de sesión pero estamos en desarrollo/demo, intentar conectar con credencial de servicio
-  if (!token) {
+  // Solo en desarrollo local/demo (nunca en producción), intentar conectar con credencial de prueba
+  if (!token && !import.meta.env.PROD) {
     try {
       const { data: autoLogin } = await supabase.auth.signInWithPassword({
         email: 'admin@prontopaga.com',

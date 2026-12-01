@@ -421,9 +421,9 @@ test.describe('Regresión Visual y Funcional - Comando Estelar', () => {
     await expect(page.locator('button:has-text("Áreas")')).toBeVisible();
     await expect(page.locator('button:has-text("Vincular Duplicados")')).toBeVisible();
 
-    // 2. Deep link /ir/:fuente/:id que resuelve proyecto existente
-    await page.goto('/ir/notion_seguimiento/notion-proj-a');
-    await expect(page).toHaveURL(/\/proyectos\/a0000000-0000-0000-0000-000000000001/);
+    // 2. Deep link /ir/:fuente/:id que resuelve proyecto existente por código
+    await page.goto('/ir/gestor_wwp/PRV-01');
+    await expect(page).toHaveURL(/\/proyectos\/p0000001-0000-0000-0000-000000000001/);
 
     // 3. Deep link con proyecto inexistente muestra pantalla vacía estándar
     await page.goto('/ir/notion_seguimiento/inexistente-xyz');

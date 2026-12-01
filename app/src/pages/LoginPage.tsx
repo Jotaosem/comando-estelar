@@ -1,18 +1,27 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider';
 import { Mail, CheckCircle2, AlertCircle, ArrowRight, Lock, Sparkles, KeyRound } from 'lucide-react';
 import { USUARIOS_SEED } from '../components/DevUserSelector';
 
 export const LoginPage: React.FC = () => {
-  const { enviarEnlaceMagico, iniciarSesionPassword } = useAuth();
+  const { session, enviarEnlaceMagico, iniciarSesionPassword } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const destino = (location.state as { from?: string } | null)?.from || '/';
   const [metodo, setMetodo] = useState<'password' | 'otp'>('password');
   const [email, setEmail] = useState('admin@prontopaga.com');
   const [password, setPassword] = useState('ProntoPaga2026!');
   const [enviado, setEnviado] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
+
+  // Si el usuario ya tiene sesión activa (ej. SSO Cloudflare Access completado), redirigir directo al destino
+  useEffect(() => {
+    if (session) {
+      navigate(destino, { replace: true });
+    }
+  }, [session, destino, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,7 +46,7 @@ export const LoginPage: React.FC = () => {
       if (res.error) {
         setError(res.error);
       } else {
-        navigate('/');
+        navigate(destino, { replace: true });
       }
       return;
     }

@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { ResumenPage } from './pages/ResumenPage';
 import { DetallePage } from './pages/DetallePage';
 import { ImprimirPage } from './pages/ImprimirPage';
@@ -23,6 +23,7 @@ export const App: React.FC = () => {
 
 const AppContent: React.FC = () => {
   const { session, loading, isDemo, usuarioActual, cambiarUsuarioDemo } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return (
@@ -35,8 +36,15 @@ const AppContent: React.FC = () => {
     );
   }
 
-  // Si no hay sesión y no estamos en modo demo, redirigir a Login
+  // Si no hay sesión y no estamos en modo demo, redirigir a Login preservando la ruta solicitada (ej. /ir/gestor_wwp/...)
   const estaAutenticado = !!session || isDemo;
+  const loginRedirect = (
+    <Navigate
+      to="/login"
+      replace
+      state={{ from: `${location.pathname}${location.search}` }}
+    />
+  );
 
   return (
     <Routes>
@@ -48,7 +56,7 @@ const AppContent: React.FC = () => {
         path="/"
         element={
           !estaAutenticado ? (
-            <Navigate to="/login" replace />
+            loginRedirect
           ) : (
             <ResumenPage
               usuarioActual={usuarioActual}
@@ -61,7 +69,7 @@ const AppContent: React.FC = () => {
         path="/lista"
         element={
           !estaAutenticado ? (
-            <Navigate to="/login" replace />
+            loginRedirect
           ) : (
             <ResumenPage
               usuarioActual={usuarioActual}
@@ -75,7 +83,7 @@ const AppContent: React.FC = () => {
         path="/proyectos/:id"
         element={
           !estaAutenticado ? (
-            <Navigate to="/login" replace />
+            loginRedirect
           ) : (
             <PageLayout usuarioActual={usuarioActual} onCambiarUsuario={cambiarUsuarioDemo}>
               <DetallePage usuarioActual={usuarioActual} />
@@ -87,7 +95,7 @@ const AppContent: React.FC = () => {
         path="/proyectos/:id/imprimir"
         element={
           !estaAutenticado ? (
-            <Navigate to="/login" replace />
+            loginRedirect
           ) : (
             <PageLayout usuarioActual={usuarioActual} onCambiarUsuario={cambiarUsuarioDemo} maxWidth="max-w-none">
               <ImprimirPage />
@@ -99,7 +107,7 @@ const AppContent: React.FC = () => {
         path="/avisos"
         element={
           !estaAutenticado ? (
-            <Navigate to="/login" replace />
+            loginRedirect
           ) : (
             <PageLayout usuarioActual={usuarioActual} onCambiarUsuario={cambiarUsuarioDemo}>
               <AvisosPage />
@@ -111,7 +119,7 @@ const AppContent: React.FC = () => {
         path="/encuesta"
         element={
           !estaAutenticado ? (
-            <Navigate to="/login" replace />
+            loginRedirect
           ) : (
             <PageLayout usuarioActual={usuarioActual} onCambiarUsuario={cambiarUsuarioDemo}>
               <EncuestaPage usuarioActual={usuarioActual} />
@@ -123,7 +131,7 @@ const AppContent: React.FC = () => {
         path="/admin"
         element={
           !estaAutenticado ? (
-            <Navigate to="/login" replace />
+            loginRedirect
           ) : (
             <PageLayout usuarioActual={usuarioActual} onCambiarUsuario={cambiarUsuarioDemo}>
               <AdminPage usuarioActual={usuarioActual} />
@@ -135,7 +143,7 @@ const AppContent: React.FC = () => {
         path="/ir/:fuente/:id"
         element={
           !estaAutenticado ? (
-            <Navigate to="/login" replace />
+            loginRedirect
           ) : (
             <PageLayout usuarioActual={usuarioActual} onCambiarUsuario={cambiarUsuarioDemo}>
               <IrPage />

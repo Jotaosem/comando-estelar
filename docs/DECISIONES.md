@@ -47,3 +47,12 @@ Documento de registro de decisiones de diseño e implementación del prototipo "
   - Se agrega migración aditiva `supabase/migrations/20261201000100_ingesta_gestor_n3.sql` con las áreas faltantes del Gestor, las RPCs `procesar_ingesta_gestor` (ingesta N3 + sponsors en `usuario_proyecto` sin pisar roles asignados por Admin) y `recalcular_n3` (reglas completas de `AGENTS.md` sección 6).
   - Tanto `scripts/sync-gestor.ts` (Deno CLI) como `n8n/wf_sync_gestor_documental.json` ejecutan las 7 consultas de forma **secuencial** (1 sola conexión simultánea, timeout 25 s) y con columnas explícitas en `public.profiles`.
   - Ninguna credencial se almacena en el repositorio; se usan `.env` local (ignorado por git) y credenciales por nombre en n8n.
+
+## D009: SSO real vía Cloudflare Worker `/api/session` con sesiones oficiales ES256 de Supabase Auth
+- **Fecha**: 2026-12-01
+- **Contexto**: Comando Estelar corre en Cloudflare Workers con static assets (`app/wrangler.jsonc`), por lo que la Pages Function `app/functions/api/session.ts` no se ejecutaba en producción. Además, el proyecto Supabase (`vagczftkcjoaikuvirco`) emite JWTs con llaves asimétricas `ES256` (no legacy HS256), y el Copiloto en n8n valida la sesión real en Supabase Auth.
+- **Decisión**:
+  - Se configura `app/worker/index.ts` como `main` en `app/wrangler.jsonc` con `run_worker_first: ["/api/*"]`, atendiendo `/api/session` y delegando los demás paths a `env.ASSETS`.
+  - `/api/session` verifica la firma criptográfica de Cloudflare Access (`Cf-Access-Jwt-Assertion` o cookie `CF_Authorization`) contra JWKS de `CF_TEAM_DOMAIN` y `CF_ACCESS_AUD`, valida el dominio `@prontopaga.com`, y genera una sesión oficial `ES256` (`access_token` + `refresh_token`) mediante Supabase Auth Admin (`POST /auth/v1/admin/generate_link` + `POST /auth/v1/verify`). Esto aprovisiona automáticamente al usuario en `auth.users` en su primer ingreso y garantiza RLS real por perfil en todas las vistas y en el Copiloto IA.
+  - Se elimina el fallback automático de `admin@prontopaga.com` en producción (`AuthProvider.tsx` y `copiloto.ts`) para evitar escalamiento de privilegios.
+  - Se actualiza `IrPage.tsx` (`/ir/:fuente/:id`) para resolver códigos visibles y vínculos en `proyecto_fuente` directamente bajo RLS para cualquier perfil (sin consultar `public.fuente`, que es solo Admin) y preservar la ruta solicitada tras autenticar.
