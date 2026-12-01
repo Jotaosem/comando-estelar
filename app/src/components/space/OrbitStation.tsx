@@ -44,6 +44,7 @@ export const OrbitStation: React.FC<OrbitStationProps> = ({
   worldPos,
   screenData,
 }) => {
+  const stationGroupRef = useRef<THREE.Group>(null);
   const meshRef = useRef<THREE.Mesh>(null);
   const ringPulseRef = useRef<THREE.Mesh>(null);
 
@@ -67,18 +68,27 @@ export const OrbitStation: React.FC<OrbitStationProps> = ({
     : '#afa39c'; // --taupe (Pendiente con borde visible)
 
   const fechaTexto = isCompletada
-    ? `Término real: ${etapa.fin_real || etapa.fin_plan}`
+    ? `Término real: ${etapa.fin_real || etapa.fin_plan || 'Completada'}`
     : isFutura
-    ? `Etapa futura · inicio est. ${etapa.inicio_plan}`
-    : `Fin estimado: ${etapa.fin_plan}`;
+    ? `Etapa futura · inicio est. ${etapa.inicio_plan || 'Por definir'}`
+    : `Fin estimado: ${etapa.fin_plan || 'Sin fecha'}`;
 
-  // Coordenada absoluta calculada para el Tooltip Projector
-  const currentWorldPos: [number, number, number] = useMemo(
+  // Coordenada absoluta calculada como respaldo inicial; el proyector sigue el Object3D real en cada frame
+  const fallbackWorldPos: [number, number, number] = useMemo(
     () => [worldPos[0] + x, worldPos[1], worldPos[2] + z],
     [worldPos, x, z]
   );
 
   const triggerHover = () => {
+    let realPos = fallbackWorldPos;
+    const targetObj = stationGroupRef.current || meshRef.current;
+    if (targetObj) {
+      const wp = new THREE.Vector3();
+      targetObj.updateWorldMatrix(true, false);
+      targetObj.getWorldPosition(wp);
+      realPos = [wp.x, wp.y, wp.z];
+    }
+
     onHoverStage({
       nombre: etapa.nombre,
       orden: index + 1,
@@ -88,7 +98,8 @@ export const OrbitStation: React.FC<OrbitStationProps> = ({
       isCompletada,
       isActual,
       isFutura,
-      pos3D: currentWorldPos,
+      pos3D: realPos,
+      object3D: targetObj,
     });
   };
 
@@ -128,7 +139,7 @@ export const OrbitStation: React.FC<OrbitStationProps> = ({
   const statusIcon = isBloqueada ? ' 🔒' : isCompletada ? ' ✓' : isFutura ? ' 🔒' : '';
 
   return (
-    <group position={[x, 0, z]}>
+    <group ref={stationGroupRef} position={[x, 0, z]}>
       {/* 1. ESFERA INVISIBLE DE HIT (Radio 2x el visual = 0.85) PARA HOVER 100% CONFIABLE */}
       <mesh
         onPointerOver={handlePointerOver}

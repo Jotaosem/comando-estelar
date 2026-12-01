@@ -12,6 +12,8 @@ export interface StageTooltipData {
   isActual: boolean;
   isFutura: boolean;
   pos3D: [number, number, number];
+  /** Referencia viva al Object3D de la estación para seguir la rotación real de la órbita en cada frame */
+  object3D?: THREE.Object3D | null;
 }
 
 interface StageScreenTooltipProps {
@@ -31,13 +33,14 @@ export const StageScreenTooltip: React.FC<StageScreenTooltipProps> = ({ data }) 
         position: 'absolute',
         top: 0,
         left: 0,
-        transform: 'translate(-50%, -120%)',
+        transform: 'translate(-50%, calc(-100% - 20px))',
         zIndex: 50,
         pointerEvents: 'none',
+        visibility: 'hidden',
       }}
       className="animate-in fade-in zoom-in-95 duration-100"
     >
-      <div className="px-3.5 py-2 rounded-2xl bg-card border border-border shadow-panel backdrop-blur-2xl text-center whitespace-nowrap min-w-[210px] text-foreground">
+      <div className="px-3.5 py-2 rounded-2xl bg-card/95 border border-border shadow-panel backdrop-blur-2xl text-center whitespace-nowrap min-w-[210px] text-foreground">
         <div className="text-xs font-bold text-foreground flex items-center gap-2 justify-center">
           <span>{data.orden} · {data.nombre}</span>
           <span
@@ -68,28 +71,48 @@ export const StageScreenTooltip: React.FC<StageScreenTooltipProps> = ({ data }) 
 };
 
 export const TooltipProjector: React.FC<{ data: StageTooltipData | null }> = ({ data }) => {
-  const { camera, size } = useThree();
+  const { camera, gl } = useThree();
   const v = useRef(new THREE.Vector3());
 
   useFrame(() => {
     const el = document.getElementById('mission-stage-screen-tooltip');
     if (!el || !data) return;
 
-    v.current.set(...data.pos3D);
+    // Obtener la posición mundial REAL de la estación (incluye rotación dinámica de la órbita)
+    if (data.object3D) {
+      data.object3D.updateWorldMatrix(true, false);
+      data.object3D.getWorldPosition(v.current);
+    } else {
+      v.current.set(...data.pos3D);
+    }
+
+    // Anclar justo sobre la parte superior de la estación 3D
+    v.current.y += 0.65;
     v.current.project(camera);
 
     const isBehind = v.current.z > 1;
     if (isBehind) {
-      el.style.display = 'none';
+      el.style.visibility = 'hidden';
       return;
     }
 
-    el.style.display = 'block';
-    const x = ((v.current.x + 1) * size.width) / 2;
-    const y = ((-v.current.y + 1) * size.height) / 2;
+    const canvasRect = gl.domElement.getBoundingClientRect();
+    const parentEl = el.offsetParent as HTMLElement | null;
+    const parentRect = parentEl ? parentEl.getBoundingClientRect() : canvasRect;
+    const offsetX = canvasRect.left - parentRect.left;
+    const offsetY = canvasRect.top - parentRect.top;
 
-    el.style.left = `${x}px`;
-    el.style.top = `${y}px`;
+    const rawX = offsetX + ((v.current.x + 1) * canvasRect.width) / 2;
+    const rawY = offsetY + ((-v.current.y + 1) * canvasRect.height) / 2;
+
+    const halfW = (el.offsetWidth || 220) / 2;
+    const tooltipH = el.offsetHeight || 68;
+    const clampedX = Math.max(halfW + 12, Math.min(parentRect.width - halfW - 12, rawX));
+    const clampedY = Math.max(tooltipH + 28, Math.min(parentRect.height - 24, rawY));
+
+    el.style.left = `${clampedX}px`;
+    el.style.top = `${clampedY}px`;
+    el.style.visibility = 'visible';
   });
 
   return null;
