@@ -154,7 +154,7 @@ function derivarEstadoFase(tareasFase: any[]): {
 export function construirFilasIngestaGestor(
   raw: GestorRawPayload,
   runId: string,
-  urlBaseGestor = ''
+  urlBaseGestor = 'https://wwp-gestor-proyectos.innovaci-n-wwp.workers.dev'
 ): FilaIngestaCruda[] {
   const FUENTE = 'gestor_wwp' as const;
   const baseUrl = urlBaseGestor.replace(/\/+$/, '');
@@ -233,7 +233,7 @@ export function construirFilasIngestaGestor(
         fecha_comprometida: toIsoDate(p.committed_target_date || p.target_date),
         fecha_objetivo_origen: toIsoDate(p.target_date),
         fecha_fin_real: toIsoDate(p.actual_end || p.closure_approved_at),
-        url: baseUrl ? `${baseUrl}/projects/${codigo || p.id}` : null,
+        url: baseUrl ? `${baseUrl}/proyectos/${p.id}` : null,
         actualizado_en: toIsoTimestamp(p.updated_at),
       },
     });

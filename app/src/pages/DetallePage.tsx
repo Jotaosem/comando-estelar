@@ -234,7 +234,11 @@ export const DetallePage: React.FC<DetallePageProps> = ({ usuarioActual }) => {
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-terracotta hover:opacity-90 text-white font-mono text-xs font-bold transition-all shadow-cta"
                 >
-                  <span>Abrir en Notion</span>
+                  <span>
+                    {proyecto.url_origen.includes('wwp-gestor-proyectos') || proyecto.nivel_detalle === 'N3'
+                      ? 'Abrir en WWP Gestor'
+                      : 'Abrir en Notion'}
+                  </span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               )}

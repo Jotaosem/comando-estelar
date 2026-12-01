@@ -12,7 +12,7 @@
 
 const FUENTE = 'gestor_wwp';
 const RUN_ID = `${FUENTE}-${$execution.id}-${new Date().toISOString()}`;
-const URL_BASE_GESTOR = '';
+const URL_BASE_GESTOR = 'https://wwp-gestor-proyectos.innovaci-n-wwp.workers.dev';
 
 const toIsoDate = (v) => {
   if (!v) return null;
@@ -138,7 +138,7 @@ for (const p of projects) {
       fecha_comprometida: toIsoDate(p.committed_target_date || p.target_date),
       fecha_objetivo_origen: toIsoDate(p.target_date),
       fecha_fin_real: toIsoDate(p.actual_end || p.closure_approved_at),
-      url: URL_BASE_GESTOR ? `${URL_BASE_GESTOR}/projects/${codigo || p.id}` : null,
+      url: URL_BASE_GESTOR ? `${URL_BASE_GESTOR}/proyectos/${p.id}` : null,
       actualizado_en: toIsoTs(p.updated_at),
     },
   });

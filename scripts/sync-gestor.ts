@@ -126,7 +126,7 @@ async function main() {
   console.log(`[sync-gestor] Iniciando lectura secuencial (run_id=${runId}, dry_run=${isDryRun})...`);
 
   const raw = await leerGestorSecuencial();
-  const urlBaseGestor = Deno.env.get('GESTOR_URL_BASE') || '';
+  const urlBaseGestor = Deno.env.get('GESTOR_URL_BASE') || undefined;
   const filas: FilaIngestaCruda[] = construirFilasIngestaGestor(raw, runId, urlBaseGestor);
 
   const resumen = {
