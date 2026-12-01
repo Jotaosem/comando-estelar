@@ -5,7 +5,8 @@
   "compatibility_date": "2026-11-01",
   "vars": {
     "CF_TEAM_DOMAIN": "josemedrano-c4.cloudflareaccess.com",
-    "CF_ACCESS_AUD": "ea003bdd8d4538672eb735675a301e08416964b83fa04cc9e31289728fa11427"
+    "CF_ACCESS_AUD": "ea003bdd8d4538672eb735675a301e08416964b83fa04cc9e31289728fa11427",
+    "N8N_SYNC_GESTOR_WEBHOOK_URL": "https://innovacion-wwps.app.n8n.cloud/webhook/sync-gestor-documental"
   },
   "assets": {
     "directory": "./dist",

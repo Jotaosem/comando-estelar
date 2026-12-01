@@ -87,8 +87,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({ usuarioActual }) => {
 
   const [tabActiva, setTabActiva] = useState<TabAdmin>('metricas');
   const [cargando, setCargando] = useState(false);
+  const DEFAULT_WEBHOOK_GESTOR = 'https://innovacion-wwps.app.n8n.cloud/webhook/sync-gestor-documental';
   const [sincronizandoGestor, setSincronizandoGestor] = useState(false);
-  const [webhookGestorUrl, setWebhookGestorUrl] = useState('');
+  const [webhookGestorUrl, setWebhookGestorUrl] = useState(DEFAULT_WEBHOOK_GESTOR);
   const [guardandoWebhook, setGuardandoWebhook] = useState(false);
   const [mensajeExito, setMensajeExito] = useState<string | null>(null);
   const [mensajeError, setMensajeError] = useState<string | null>(null);

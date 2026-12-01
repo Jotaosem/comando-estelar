@@ -322,29 +322,31 @@ async function handleApiSyncGestor(request: Request, env: WorkerEnv): Promise<Re
     return jsonResponse({ error: 'forbidden', message: 'Solo un administrador puede iniciar la sincronización manual.' }, 403);
   }
 
-  // Resolver URL del webhook de n8n (prioridad: variable de Worker -> tabla parametro.webhook_sync_gestor)
-  let webhookUrl = (env.N8N_SYNC_GESTOR_WEBHOOK_URL || '').trim();
-  if (!webhookUrl) {
-    try {
-      const paramRes = await fetch(
-        `${supabaseUrl}/rest/v1/parametro?select=valor&clave=eq.webhook_sync_gestor&limit=1`,
-        {
-          headers: {
-            apikey: serviceRoleKey,
-            Authorization: `Bearer ${serviceRoleKey}`,
-          },
-        }
-      );
-      if (paramRes.ok) {
-        const paramRows = (await paramRes.json()) as Array<{ valor?: unknown }>;
-        const rawVal = paramRows[0]?.valor;
-        if (typeof rawVal === 'string') {
-          webhookUrl = rawVal.trim();
-        }
+  // Resolver URL del webhook de n8n (prioridad: override en parametro.webhook_sync_gestor -> variable N8N_SYNC_GESTOR_WEBHOOK_URL)
+  let webhookUrl = '';
+  try {
+    const paramRes = await fetch(
+      `${supabaseUrl}/rest/v1/parametro?select=valor&clave=eq.webhook_sync_gestor&limit=1`,
+      {
+        headers: {
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+        },
       }
-    } catch {
-      // continuar
+    );
+    if (paramRes.ok) {
+      const paramRows = (await paramRes.json()) as Array<{ valor?: unknown }>;
+      const rawVal = paramRows[0]?.valor;
+      if (typeof rawVal === 'string' && rawVal.trim()) {
+        webhookUrl = rawVal.trim();
+      }
     }
+  } catch {
+    // continuar con variable del Worker
+  }
+
+  if (!webhookUrl) {
+    webhookUrl = (env.N8N_SYNC_GESTOR_WEBHOOK_URL || '').trim();
   }
 
   if (!webhookUrl || !/^https?:\/\//i.test(webhookUrl)) {
