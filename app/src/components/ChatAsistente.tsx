@@ -33,16 +33,39 @@ interface ChatAsistenteProps {
   proyectoIdInicial?: string;
 }
 
-const STORAGE_KEY = 'copiloto_historial_v1';
+const STORAGE_KEY_PREFIX = 'copiloto_historial_v2';
+const LEGACY_STORAGE_KEY = 'copiloto_historial_v1';
+
+function obtenerNombreSaludo(usuario: UsuarioPrueba): string {
+  const nombreLimpio = (usuario.nombre || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+  if (nombreLimpio && nombreLimpio.toLowerCase() !== 'usuario') {
+    return nombreLimpio;
+  }
+  const local = (usuario.email || '').split('@')[0] || '';
+  if (local) {
+    return local
+      .split(/[._-]+/)
+      .filter(Boolean)
+      .map((p) => p.charAt(0).toUpperCase() + p.slice(1).toLowerCase())
+      .join(' ');
+  }
+  return 'Usuario';
+}
+
+function crearMensajeBienvenida(nombreSaludo: string): Mensaje {
+  return {
+    id: 'msg-inicial',
+    autor: 'assistant',
+    texto: `Hola ${nombreSaludo}. Soy el Copiloto de Comando Estelar.\nPuedes consultarme sobre el estado de un proyecto, qué bloqueos tiene o cuándo se proyecta su término.\n\nFuente: Notion vía sync`,
+    timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+  };
+}
 
 export const ChatAsistente: React.FC<ChatAsistenteProps> = ({
   usuarioActual,
   proyectoIdInicial,
 }) => {
-  // Ocultar el Copiloto a los usuarios "Sin perfil"
-  if (usuarioActual.rol === 'Sin perfil') {
-    return null;
-  }
+  const esSinPerfil = usuarioActual.rol === 'Sin perfil';
 
   const location = useLocation();
   const rutaMatch = location.pathname.match(/^\/proyectos\/([^/]+)$/);
@@ -84,36 +107,74 @@ export const ChatAsistente: React.FC<ChatAsistenteProps> = ({
     proyectoId: string | null;
   } | null>(null);
 
-  // Historial en sessionStorage protegido con try/catch
+  const nombreSaludo = obtenerNombreSaludo(usuarioActual);
+  const storageKey = `${STORAGE_KEY_PREFIX}_${(usuarioActual.email || 'anon').toLowerCase()}`;
+
+  // Historial en sessionStorage separado por usuario (evita arrastrar saludos de sesiones previas como "Hola Admin")
   const [mensajes, setMensajes] = useState<Mensaje[]>(() => {
     try {
-      const raw = sessionStorage.getItem(STORAGE_KEY);
+      sessionStorage.removeItem(LEGACY_STORAGE_KEY);
+      const raw = sessionStorage.getItem(storageKey);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length > 0) {
+          if (parsed[0]?.id === 'msg-inicial') {
+            parsed[0] = {
+              ...parsed[0],
+              texto: crearMensajeBienvenida(nombreSaludo).texto,
+            };
+          }
           return parsed;
         }
       }
     } catch {
       // Ignorar error de lectura de sessionStorage
     }
-    return [
-      {
-        id: 'msg-inicial',
-        autor: 'assistant',
-        texto: `Hola ${usuarioActual.nombre.split(' ')[0]}. Soy el Copiloto de Comando Estelar.\nPuedes consultarme sobre el estado de un proyecto, qué bloqueos tiene o cuándo se proyecta su término.\n\nFuente: Notion vía sync`,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      },
-    ];
+    return [crearMensajeBienvenida(nombreSaludo)];
   });
+
+  // Si cambia el usuario autenticado o se resuelve su nombre real desde BD, sincronizar saludo y sesión
+  const prevStorageKeyRef = useRef<string>(storageKey);
+  useEffect(() => {
+    if (prevStorageKeyRef.current !== storageKey) {
+      prevStorageKeyRef.current = storageKey;
+      try {
+        const raw = sessionStorage.getItem(storageKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            if (parsed[0]?.id === 'msg-inicial') {
+              parsed[0] = { ...parsed[0], texto: crearMensajeBienvenida(nombreSaludo).texto };
+            }
+            setMensajes(parsed);
+            return;
+          }
+        }
+      } catch {
+        // ignore
+      }
+      setMensajes([crearMensajeBienvenida(nombreSaludo)]);
+      return;
+    }
+
+    setMensajes((prev) => {
+      if (prev.length > 0 && prev[0].id === 'msg-inicial') {
+        const textoEsperado = crearMensajeBienvenida(nombreSaludo).texto;
+        if (prev[0].texto !== textoEsperado) {
+          return [{ ...prev[0], texto: textoEsperado }, ...prev.slice(1)];
+        }
+      }
+      return prev;
+    });
+  }, [storageKey, nombreSaludo]);
 
   useEffect(() => {
     try {
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(mensajes));
+      sessionStorage.setItem(storageKey, JSON.stringify(mensajes));
     } catch {
       // Ignorar error de escritura en sessionStorage
     }
-  }, [mensajes]);
+  }, [mensajes, storageKey]);
 
   // Accesibilidad y manejo de focos
   const botonRef = useRef<HTMLButtonElement>(null);
@@ -158,18 +219,12 @@ export const ChatAsistente: React.FC<ChatAsistenteProps> = ({
   };
 
   const limpiarConversacion = () => {
-    const msgReset: Mensaje[] = [
-      {
-        id: `msg-${Date.now()}`,
-        autor: 'assistant',
-        texto: `Conversación reiniciada. ¿En qué proyecto o entrega puedo apoyarte hoy?\n\nFuente: Notion vía sync`,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      },
-    ];
+    const msgReset: Mensaje[] = [crearMensajeBienvenida(nombreSaludo)];
     setMensajes(msgReset);
     setUltimoError(null);
     try {
-      sessionStorage.removeItem(STORAGE_KEY);
+      sessionStorage.removeItem(storageKey);
+      sessionStorage.removeItem(LEGACY_STORAGE_KEY);
     } catch {}
   };
 
@@ -326,6 +381,11 @@ export const ChatAsistente: React.FC<ChatAsistenteProps> = ({
       </div>
     );
   };
+
+  // Ocultar el Copiloto a los usuarios "Sin perfil" (siempre después de declarar los hooks)
+  if (esSinPerfil) {
+    return null;
+  }
 
   return (
     <>
