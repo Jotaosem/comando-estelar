@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider';
-import { Mail, CheckCircle2, AlertCircle, ArrowRight, Lock, Sparkles, KeyRound } from 'lucide-react';
+import { Mail, CheckCircle2, AlertCircle, ArrowRight, Lock, Sparkles, KeyRound, ShieldCheck } from 'lucide-react';
 import { USUARIOS_SEED } from '../components/DevUserSelector';
 
 export const LoginPage: React.FC = () => {
-  const { session, enviarEnlaceMagico, iniciarSesionPassword } = useAuth();
+  const { session, ssoError, reintentarSSO, enviarEnlaceMagico, iniciarSesionPassword } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const destino = (location.state as { from?: string } | null)?.from || '/';
@@ -16,6 +16,7 @@ export const LoginPage: React.FC = () => {
   const [enviado, setEnviado] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
+  const [reintentandoSSO, setReintentandoSSO] = useState(false);
 
   // Si el usuario ya tiene sesión activa (ej. SSO Cloudflare Access completado), redirigir directo al destino
   useEffect(() => {
@@ -61,7 +62,9 @@ export const LoginPage: React.FC = () => {
         res.error.toLowerCase().includes('over_email_send_rate_limit')
       ) {
         setError(
-          'El servidor SMTP de Supabase alcanzó el límite de correos. Ingresa directamente con la opción Contraseña (ProntoPaga2026!).'
+          esProd
+            ? 'El límite de envío de correos de Supabase se alcanzó temporalmente. Usa "Ingresar con acceso corporativo (Cloudflare Access)" arriba o intenta en unos minutos.'
+            : 'El servidor SMTP de Supabase alcanzó el límite de correos. Ingresa con la opción Contraseña en desarrollo local.'
         );
       } else {
         setError(res.error);
@@ -94,6 +97,42 @@ export const LoginPage: React.FC = () => {
             <p className="text-xs font-mono text-muted-foreground mt-1">Capa Transversal de Proyectos · ProntoPaga</p>
           </div>
         </div>
+
+        {/* En producción: botón directo de SSO Cloudflare Access (sin contraseña) + diagnóstico si falló */}
+        {esProd && (
+          <div className="space-y-2.5 pb-2 border-b border-border">
+            <button
+              type="button"
+              disabled={reintentandoSSO}
+              onClick={async () => {
+                setReintentandoSSO(true);
+                setError(null);
+                const ok = await reintentarSSO();
+                setReintentandoSSO(false);
+                if (ok) {
+                  navigate(destino, { replace: true });
+                }
+              }}
+              className="w-full py-3 px-4 rounded-xl bg-terracotta text-white font-sans text-xs font-semibold hover:opacity-95 shadow-cta transition-all flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              <span>
+                {reintentandoSSO
+                  ? 'Validando sesión corporativa...'
+                  : 'Ingresar con acceso corporativo (Cloudflare Access)'}
+              </span>
+            </button>
+            {ssoError && (
+              <div className="p-2.5 rounded-xl bg-health-amber-soft border border-health-amber/30 text-health-amber text-[11px] font-mono flex items-start gap-2">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                <span>{ssoError}</span>
+              </div>
+            )}
+            <p className="text-[10px] font-mono text-muted-foreground text-center">
+              Con Cloudflare Access no necesitas contraseña. Como respaldo puedes solicitar un Enlace Mágico abajo:
+            </p>
+          </div>
+        )}
 
         {/* Selector de Método: Contraseña vs Enlace Mágico */}
         <div className="flex rounded-xl bg-surface p-1 border border-border">

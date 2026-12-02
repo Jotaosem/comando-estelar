@@ -9,9 +9,11 @@ interface AuthContextType {
   session: Session | null;
   loading: boolean;
   isDemo: boolean;
+  ssoError: string | null;
   usuarioActual: UsuarioPrueba;
   cambiarUsuarioDemo: (u: UsuarioPrueba) => void;
   cerrarSesion: () => Promise<void>;
+  reintentarSSO: () => Promise<boolean>;
   enviarEnlaceMagico: (email: string) => Promise<{ error: string | null }>;
   iniciarSesionPassword: (email: string, password: string) => Promise<{ error: string | null }>;
 }
@@ -81,6 +83,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [ssoError, setSsoError] = useState<string | null>(null);
 
   // Modo demo activo solo si está explícitamente forzado por env (tests), webdriver o query param ?demo=true
   const [isDemo, setIsDemo] = useState<boolean>(() => {
@@ -138,8 +141,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
 
           try {
-            const res = await fetch('/api/session', { credentials: 'same-origin' });
+            const res = await fetch('/api/session', { credentials: 'same-origin', cache: 'no-store' });
             if (res.ok) {
+              setSsoError(null);
               const accessData = (await res.json()) as {
                 access_token?: string;
                 refresh_token?: string;
@@ -148,12 +152,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               };
               const cfEmail = accessData?.email?.toLowerCase();
               const sessionEmail = currentSession?.user?.email?.toLowerCase();
+              const expiresAtMs = (currentSession?.expires_at ?? 0) * 1000;
+              const sesionPorExpirar = !currentSession || expiresAtMs < Date.now() + 10 * 60 * 1000;
 
               if (accessData?.perfil?.email) {
                 perfilDesdeWorker = accessData.perfil;
               }
 
-              if (accessData?.access_token && accessData?.refresh_token && (!currentSession || sessionEmail !== cfEmail)) {
+              // Aplicar siempre la sesión fresca si cambió el usuario o si el token almacenado venció/vence pronto
+              if (
+                accessData?.access_token &&
+                accessData?.refresh_token &&
+                (sesionPorExpirar || sessionEmail !== cfEmail)
+              ) {
                 const { data: setAuthData, error: setAuthErr } = await supabase.auth.setSession({
                   access_token: accessData.access_token,
                   refresh_token: accessData.refresh_token,
@@ -161,18 +172,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 if (!setAuthErr && setAuthData?.session) {
                   currentSession = setAuthData.session;
                 } else {
+                  setSsoError(`No se pudo activar tu sesión SSO (${setAuthErr?.message || 'setSession'}).`);
                   await supabase.auth.signOut();
                   currentSession = null;
                 }
               }
-            } else if (res.status === 401 || res.status === 403) {
-              if (currentSession) {
-                await supabase.auth.signOut();
-                currentSession = null;
+            } else {
+              const errBody = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
+              setSsoError(
+                errBody.message ||
+                  `SSO Cloudflare Access no respondió (${res.status}${errBody.error ? `: ${errBody.error}` : ''}).`
+              );
+              if (res.status === 401 || res.status === 403) {
+                if (currentSession) {
+                  await supabase.auth.signOut();
+                  currentSession = null;
+                }
               }
             }
           } catch {
-            // Si /api/session no está disponible, no escalar permisos ni mantener cuenta demo
+            setSsoError('No se pudo contactar /api/session para completar el ingreso automático.');
           }
         } else if (!currentSession && !isDemo) {
           // Solo en desarrollo local: sesión de servicio en background para probar RPC/Copiloto
@@ -349,6 +368,55 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const reintentarSSO = async (): Promise<boolean> => {
+    setSsoError(null);
+    try {
+      const res = await fetch('/api/session', { credentials: 'same-origin', cache: 'no-store' });
+      if (!res.ok) {
+        const errBody = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
+        setSsoError(
+          errBody.message ||
+            `No se pudo iniciar sesión por Cloudflare Access (${res.status}${errBody.error ? `: ${errBody.error}` : ''}).`
+        );
+        return false;
+      }
+      const accessData = (await res.json()) as {
+        access_token?: string;
+        refresh_token?: string;
+        email?: string;
+        perfil?: UsuarioPrueba;
+      };
+      if (!accessData.access_token || !accessData.refresh_token) {
+        setSsoError('Respuesta incompleta de /api/session.');
+        return false;
+      }
+      const { data: setAuthData, error: setAuthErr } = await supabase.auth.setSession({
+        access_token: accessData.access_token,
+        refresh_token: accessData.refresh_token,
+      });
+      if (setAuthErr || !setAuthData?.session) {
+        setSsoError(setAuthErr?.message || 'Error activando la sesión de Supabase.');
+        return false;
+      }
+      setSession(setAuthData.session);
+      setUser(setAuthData.session.user);
+      setIsDemo(false);
+      if (accessData.perfil?.email) {
+        setUsuarioActual(accessData.perfil);
+      } else if (setAuthData.session.user.email) {
+        const perfil = await resolverPerfilDesdeBD(
+          setAuthData.session.user.email,
+          setAuthData.session.user.user_metadata?.nombre
+        );
+        setUsuarioActual(perfil);
+      }
+      return true;
+    } catch {
+      setSsoError('Error de red al contactar /api/session.');
+      return false;
+    }
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -356,9 +424,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         session,
         loading,
         isDemo,
+        ssoError,
         usuarioActual,
         cambiarUsuarioDemo,
         cerrarSesion,
+        reintentarSSO,
         enviarEnlaceMagico,
         iniciarSesionPassword,
       }}
@@ -378,9 +448,11 @@ export const useAuth = () => {
       session: null,
       loading: false,
       isDemo: true,
+      ssoError: null,
       usuarioActual: defaultUser,
       cambiarUsuarioDemo: () => {},
       cerrarSesion: async () => {},
+      reintentarSSO: async () => false,
       enviarEnlaceMagico: async () => ({ error: null }),
       iniciarSesionPassword: async () => ({ error: null }),
     };
