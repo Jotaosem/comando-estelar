@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import type { UsuarioPrueba } from './DevUserSelector';
 import {
@@ -60,6 +60,22 @@ function crearMensajeBienvenida(nombreSaludo: string): Mensaje {
   };
 }
 
+function leerMensajesSesion(key: string, nombreSaludo: string): Mensaje[] {
+  try {
+    sessionStorage.removeItem(LEGACY_STORAGE_KEY);
+    const raw = sessionStorage.getItem(key);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed;
+      }
+    }
+  } catch {
+    // Ignorar error de lectura de sessionStorage
+  }
+  return [crearMensajeBienvenida(nombreSaludo)];
+}
+
 export const ChatAsistente: React.FC<ChatAsistenteProps> = ({
   usuarioActual,
   proyectoIdInicial,
@@ -80,21 +96,12 @@ export const ChatAsistente: React.FC<ChatAsistenteProps> = ({
   const { data: proyectos } = useProyectos();
 
   // Contexto de proyecto activo (prioriza selección explícita, prop o ruta /proyectos/:id)
-  const [contextoProyectoId, setContextoProyectoId] = useState<string | null>(
-    chatProyectoId || proyectoIdInicial || rutaProyectoId || null
-  );
-
-  useEffect(() => {
-    if (chatProyectoId) {
-      setContextoProyectoId(chatProyectoId);
-    } else if (proyectoIdInicial) {
-      setContextoProyectoId(proyectoIdInicial);
-    } else if (rutaProyectoId) {
-      setContextoProyectoId(rutaProyectoId);
-    } else {
-      setContextoProyectoId(null);
-    }
-  }, [chatProyectoId, proyectoIdInicial, rutaProyectoId]);
+  const proyectoPorDefecto = chatProyectoId || proyectoIdInicial || rutaProyectoId || null;
+  const [contextoDescartadoPara, setContextoDescartadoPara] = useState<string | null>(null);
+  const contextoProyectoId =
+    proyectoPorDefecto && contextoDescartadoPara !== proyectoPorDefecto
+      ? proyectoPorDefecto
+      : null;
 
   const proyectoActivo = proyectos?.find((p) => p.id === contextoProyectoId);
   const nombreProyecto = proyectoActivo?.nombre || 'Proyecto seleccionado';
@@ -109,63 +116,34 @@ export const ChatAsistente: React.FC<ChatAsistenteProps> = ({
   const nombreSaludo = obtenerNombreSaludo(usuarioActual);
   const storageKey = `${STORAGE_KEY_PREFIX}_${(usuarioActual.email || 'anon').toLowerCase()}`;
 
-  // Historial en sessionStorage separado por usuario (evita arrastrar saludos de sesiones previas como "Hola Admin")
-  const [mensajes, setMensajes] = useState<Mensaje[]>(() => {
-    try {
-      sessionStorage.removeItem(LEGACY_STORAGE_KEY);
-      const raw = sessionStorage.getItem(storageKey);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          if (parsed[0]?.id === 'msg-inicial') {
-            parsed[0] = {
-              ...parsed[0],
-              texto: crearMensajeBienvenida(nombreSaludo).texto,
-            };
-          }
-          return parsed;
-        }
-      }
-    } catch {
-      // Ignorar error de lectura de sessionStorage
-    }
-    return [crearMensajeBienvenida(nombreSaludo)];
-  });
+  // Historial en sessionStorage separado por usuario (sin setState dentro de effects)
+  const [estadoChat, setEstadoChat] = useState<{ key: string; lista: Mensaje[] }>(() => ({
+    key: storageKey,
+    lista: leerMensajesSesion(storageKey, nombreSaludo),
+  }));
 
-  // Si cambia el usuario autenticado o se resuelve su nombre real desde BD, sincronizar saludo y sesión
-  const prevStorageKeyRef = useRef<string>(storageKey);
-  useEffect(() => {
-    if (prevStorageKeyRef.current !== storageKey) {
-      prevStorageKeyRef.current = storageKey;
-      try {
-        const raw = sessionStorage.getItem(storageKey);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            if (parsed[0]?.id === 'msg-inicial') {
-              parsed[0] = { ...parsed[0], texto: crearMensajeBienvenida(nombreSaludo).texto };
-            }
-            setMensajes(parsed);
-            return;
-          }
-        }
-      } catch {
-        // ignore
-      }
-      setMensajes([crearMensajeBienvenida(nombreSaludo)]);
-      return;
-    }
+  const mensajes: Mensaje[] = useMemo(() => {
+    const listaBase =
+      estadoChat.key === storageKey
+        ? estadoChat.lista
+        : leerMensajesSesion(storageKey, nombreSaludo);
 
-    setMensajes((prev) => {
-      if (prev.length > 0 && prev[0].id === 'msg-inicial') {
-        const textoEsperado = crearMensajeBienvenida(nombreSaludo).texto;
-        if (prev[0].texto !== textoEsperado) {
-          return [{ ...prev[0], texto: textoEsperado }, ...prev.slice(1)];
-        }
-      }
-      return prev;
+    return listaBase.length > 0 && listaBase[0].id === 'msg-inicial'
+      ? [
+          { ...listaBase[0], texto: crearMensajeBienvenida(nombreSaludo).texto },
+          ...listaBase.slice(1),
+        ]
+      : listaBase;
+  }, [estadoChat, storageKey, nombreSaludo]);
+
+  const setMensajes = (updater: Mensaje[] | ((prev: Mensaje[]) => Mensaje[])) => {
+    setEstadoChat((curr) => {
+      const base =
+        curr.key === storageKey ? curr.lista : leerMensajesSesion(storageKey, nombreSaludo);
+      const next = typeof updater === 'function' ? updater(base) : updater;
+      return { key: storageKey, lista: next };
     });
-  }, [storageKey, nombreSaludo]);
+  };
 
   useEffect(() => {
     try {
@@ -466,7 +444,7 @@ export const ChatAsistente: React.FC<ChatAsistenteProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => setContextoProyectoId(null)}
+                onClick={() => setContextoDescartadoPara(proyectoPorDefecto)}
                 className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer shrink-0 ml-2"
                 title="Quitar contexto de proyecto"
                 aria-label="Quitar contexto de proyecto"

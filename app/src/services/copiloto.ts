@@ -122,10 +122,19 @@ export async function preguntarCopiloto({
         const nuevoToken = refreshData?.session?.access_token;
 
         if (refreshError || !nuevoToken) {
-          const errBody = await response.json().catch(() => null);
+          const raw401 = await response.text().catch(() => '');
+          let msg401 = 'Sesión expirada. Inicia sesión nuevamente.';
+          try {
+            const errBody = raw401 ? JSON.parse(raw401) : null;
+            if (errBody && typeof errBody.respuesta === 'string' && errBody.respuesta.trim()) {
+              msg401 = errBody.respuesta;
+            }
+          } catch {
+            // mantener mensaje por defecto
+          }
           return {
             error: true,
-            respuesta: errBody?.respuesta || 'Sesión expirada. Inicia sesión nuevamente.',
+            respuesta: msg401,
           };
         }
 
@@ -160,18 +169,27 @@ export async function preguntarCopiloto({
     }
 
     // Errores 400 / 401 / 403 / 502 / etc.
+    const rawError = await response.text().catch(() => '');
     let errorTexto = 'Error al comunicarse con LAIKA.';
-    try {
-      const errorJson = await response.json();
-      if (errorJson && typeof errorJson.respuesta === 'string' && errorJson.respuesta.trim()) {
-        errorTexto = errorJson.respuesta;
+
+    if (rawError.trim()) {
+      try {
+        const errorJson = JSON.parse(rawError);
+        if (errorJson && typeof errorJson.respuesta === 'string' && errorJson.respuesta.trim()) {
+          errorTexto = errorJson.respuesta;
+        } else if (errorJson && typeof errorJson.message === 'string' && errorJson.message.trim()) {
+          errorTexto = `LAIKA recibió un error del servicio (${response.status}): ${errorJson.message}`;
+        }
+      } catch {
+        const esHtml = /<!doctype|<html/i.test(rawError);
+        if (esHtml || response.status >= 502) {
+          errorTexto = `LAIKA no pudo responder porque el servicio n8n devolvió HTTP ${response.status} (puerta de enlace caída o saturada). Revisa la ejecución en n8n o intenta nuevamente en un minuto.`;
+        } else {
+          errorTexto = rawError.trim().slice(0, 280);
+        }
       }
-    } catch {
-      // response no es JSON
-      const text = await response.text().catch(() => '');
-      if (text.trim()) {
-        errorTexto = text;
-      }
+    } else if (response.status >= 502) {
+      errorTexto = `LAIKA no pudo responder porque el servicio n8n devolvió HTTP ${response.status}. Intenta nuevamente en un minuto.`;
     }
 
     return {

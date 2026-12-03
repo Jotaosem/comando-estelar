@@ -26,14 +26,12 @@ export const EtapaDetalle: React.FC<EtapaDetalleProps> = ({
   onClose,
   isModal = false,
 }) => {
-  const [mostrarTodasTareas, setMostrarTodasTareas] = useState(false);
+  const [etapaExpandidaId, setEtapaExpandidaId] = useState<string | null>(null);
+  const etapaKey = etapa?.id ?? '__default__';
+  const mostrarTodasTareas = etapaExpandidaId === etapaKey;
 
   const containerRef = useRef<HTMLDivElement>(null);
   const { abrirChatConProyecto } = useNavigationStore();
-
-  useEffect(() => {
-    setMostrarTodasTareas(false);
-  }, [etapa?.id]);
 
   useEffect(() => {
     if (containerRef.current) {
@@ -317,7 +315,7 @@ export const EtapaDetalle: React.FC<EtapaDetalleProps> = ({
             {totalTareas > 6 && !mostrarTodasTareas && (
               <button
                 type="button"
-                onClick={() => setMostrarTodasTareas(true)}
+                onClick={() => setEtapaExpandidaId(etapaKey)}
                 className="w-full py-2 px-3 rounded-xl border border-border bg-surface hover:bg-muted text-xs font-mono font-semibold text-foreground flex items-center justify-center gap-1.5 transition-colors"
               >
                 <span>Ver todas las tareas ({totalTareas})</span>
