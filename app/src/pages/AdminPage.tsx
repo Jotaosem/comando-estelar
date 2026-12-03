@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRegistrarVista } from '../hooks/useRegistrarVista';
 import type { UsuarioPrueba } from '../components/DevUserSelector';
@@ -84,9 +85,35 @@ interface ProyectoItem {
 export const AdminPage: React.FC<AdminPageProps> = ({ usuarioActual }) => {
   useRegistrarVista('admin');
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [tabActiva, setTabActiva] = useState<TabAdmin>('metricas');
+  const tabDesdeUrl = searchParams.get('tab') as TabAdmin | null;
+  const runDesdeUrl = searchParams.get('run');
+  const tabsValidas: TabAdmin[] = ['metricas', 'usuarios', 'fuentes', 'areas', 'duplicados'];
+  const tabInicial: TabAdmin =
+    tabDesdeUrl && tabsValidas.includes(tabDesdeUrl) ? tabDesdeUrl : 'metricas';
+
+  const [tabActiva, setTabActivaState] = useState<TabAdmin>(tabInicial);
+  const [runSeleccionadoId, setRunSeleccionadoId] = useState<string | null>(runDesdeUrl);
   const [cargando, setCargando] = useState(false);
+
+  const setTabActiva = (tab: TabAdmin) => {
+    setTabActivaState(tab);
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', tab);
+    if (tab !== 'fuentes') next.delete('run');
+    setSearchParams(next, { replace: true });
+  };
+
+  useEffect(() => {
+    if (tabDesdeUrl && tabsValidas.includes(tabDesdeUrl) && tabDesdeUrl !== tabActiva) {
+      setTabActivaState(tabDesdeUrl);
+    }
+    if (runDesdeUrl) {
+      setRunSeleccionadoId(runDesdeUrl);
+      setTabActivaState('fuentes');
+    }
+  }, [tabDesdeUrl, runDesdeUrl]);
   const DEFAULT_WEBHOOK_GESTOR = 'https://innovacion-wwps.app.n8n.cloud/webhook/sync-gestor-documental';
   const [sincronizandoGestor, setSincronizandoGestor] = useState(false);
   const [webhookGestorUrl, setWebhookGestorUrl] = useState(DEFAULT_WEBHOOK_GESTOR);
@@ -797,84 +824,192 @@ export const AdminPage: React.FC<AdminPageProps> = ({ usuarioActual }) => {
             </form>
           </div>
 
-          {/* Tarjetas de Fuentes */}
+          {/* Tarjetas de Fuentes con salud en vivo de bots n8n */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {fuentes.map(f => (
-              <div key={f.id} className="p-5 bg-card border border-border rounded-2xl shadow-sm space-y-3">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="font-bold text-foreground text-sm">{f.nombre}</h3>
-                    <span className="font-mono text-xs text-muted-foreground">Código: {f.codigo}</span>
+            {fuentes.map(f => {
+              const ultimaRun = syncs.find(s => s.fuente_id === f.id);
+              const ultimaOk = syncs.find(s => s.fuente_id === f.id && s.estado === 'ok');
+              const numErroresUltima = Array.isArray(ultimaRun?.errores) ? ultimaRun.errores.length : 0;
+              const estadoSalud = !ultimaRun
+                ? { label: 'Sin ejecuciones', cls: 'bg-muted text-muted-foreground' }
+                : ultimaRun.estado === 'error'
+                ? { label: 'Error último bot', cls: 'bg-health-red-soft text-health-red' }
+                : ultimaRun.estado === 'parcial' || numErroresUltima > 0
+                ? { label: `Con ${numErroresUltima} error(es)`, cls: 'bg-health-amber-soft text-health-amber' }
+                : { label: 'Bot OK', cls: 'bg-health-green/10 text-health-green' };
+
+              return (
+                <div key={f.id} className="p-5 bg-card border border-border rounded-2xl shadow-sm space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="font-bold text-foreground text-sm">{f.nombre}</h3>
+                      <span className="font-mono text-xs text-muted-foreground">Código: {f.codigo}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${estadoSalud.cls}`}>
+                        {estadoSalud.label}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                          f.activa ? 'bg-health-green/10 text-health-green' : 'bg-muted text-muted-foreground'
+                        }`}
+                      >
+                        {f.activa ? 'Activa' : 'Inactiva'}
+                      </span>
+                    </div>
                   </div>
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                      f.activa ? 'bg-health-green/10 text-health-green' : 'bg-muted text-muted-foreground'
-                    }`}
-                  >
-                    {f.activa ? 'Activa' : 'Inactiva'}
-                  </span>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+                    <div className="p-2 bg-surface rounded-lg border border-border">
+                      <span className="text-muted-foreground block text-[10px]">Tipo / Nivel:</span>
+                      <span className="font-mono font-semibold text-foreground uppercase">
+                        {f.tipo} · <span className="text-terracotta">{f.nivel_detalle}</span>
+                      </span>
+                    </div>
+                    <div className="p-2 bg-surface rounded-lg border border-border">
+                      <span className="text-muted-foreground block text-[10px]">Última sync OK:</span>
+                      <span className="font-mono font-semibold text-foreground text-[11px]">
+                        {ultimaOk
+                          ? new Date(ultimaOk.fin || ultimaOk.inicio).toLocaleString('es-CL', {
+                              day: '2-digit',
+                              month: '2-digit',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              hour12: false,
+                            })
+                          : 'Sin registro'}
+                      </span>
+                    </div>
+                    <div className="p-2 bg-surface rounded-lg border border-border">
+                      <span className="text-muted-foreground block text-[10px]">Últimos leídos:</span>
+                      <span className="font-mono font-semibold text-foreground">
+                        {ultimaRun ? `${ultimaRun.leidos} proy.` : '—'}
+                      </span>
+                    </div>
+                  </div>
                 </div>
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="p-2 bg-surface rounded-lg border border-border">
-                    <span className="text-muted-foreground block text-[10px]">Tipo:</span>
-                    <span className="font-mono font-semibold text-foreground uppercase">{f.tipo}</span>
-                  </div>
-                  <div className="p-2 bg-surface rounded-lg border border-border">
-                    <span className="text-muted-foreground block text-[10px]">Nivel Detalle:</span>
-                    <span className="font-semibold text-terracotta">{f.nivel_detalle}</span>
-                  </div>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
-          {/* Historial de ejecuciones de sync */}
+          {/* Historial de ejecuciones de sync (con detalle expandible por corrida) */}
           <div className="bg-card border border-border rounded-2xl shadow-sm overflow-hidden">
-            <div className="p-4 border-b border-border">
-              <h3 className="text-sm font-bold text-foreground uppercase tracking-wider">
-                Historial de Sincronizaciones (sync_ejecucion)
-              </h3>
+            <div className="p-4 border-b border-border flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-foreground uppercase tracking-wider">
+                  Historial de Sincronizaciones y Bots n8n (sync_ejecucion)
+                </h3>
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  Haz clic en cualquier ejecución para ver su detalle técnico y errores registrados.
+                </p>
+              </div>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
                 <thead className="bg-muted/50 text-muted-foreground uppercase tracking-wider border-b border-border font-mono text-[11px]">
                   <tr>
                     <th className="px-4 py-3">Iniciado</th>
+                    <th className="px-4 py-3">Fuente</th>
                     <th className="px-4 py-3">Run ID</th>
                     <th className="px-4 py-3">Estado</th>
                     <th className="px-4 py-3">Leídos</th>
                     <th className="px-4 py-3">Creados</th>
-                    <th className="px-4 py-3">Actualizados</th>
+                    <th className="px-4 py-3">Act.</th>
+                    <th className="px-4 py-3">Errores</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border font-mono">
-                  {syncs.map(s => (
-                    <tr key={s.id} className="hover:bg-muted/20">
-                      <td className="px-4 py-2.5 text-muted-foreground">
-                        {new Date(s.inicio).toLocaleString('es-CL')}
-                      </td>
-                      <td className="px-4 py-2.5 font-bold text-foreground">{s.run_id}</td>
-                      <td className="px-4 py-2.5 font-sans">
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                            s.estado === 'ok'
-                              ? 'bg-health-green/10 text-health-green'
-                              : s.estado === 'error'
-                              ? 'bg-destructive/10 text-destructive'
-                              : 'bg-health-amber/10 text-health-amber'
+                  {syncs.map(s => {
+                    const fuenteObj = fuentes.find(f => f.id === s.fuente_id);
+                    const erroresArr = Array.isArray(s.errores) ? s.errores : [];
+                    const estaSeleccionado = runSeleccionadoId === s.id;
+                    return (
+                      <React.Fragment key={s.id}>
+                        <tr
+                          onClick={() => setRunSeleccionadoId(estaSeleccionado ? null : s.id)}
+                          className={`cursor-pointer transition-colors ${
+                            estaSeleccionado
+                              ? 'bg-terracotta/10 ring-1 ring-inset ring-terracotta/40'
+                              : 'hover:bg-muted/20'
                           }`}
                         >
-                          {s.estado}
-                        </span>
-                      </td>
-                      <td className="px-4 py-2.5">{s.leidos}</td>
-                      <td className="px-4 py-2.5 text-health-green">{s.creados}</td>
-                      <td className="px-4 py-2.5 text-terracotta">{s.actualizados}</td>
-                    </tr>
-                  ))}
+                          <td className="px-4 py-2.5 text-muted-foreground whitespace-nowrap">
+                            {new Date(s.inicio).toLocaleString('es-CL')}
+                          </td>
+                          <td className="px-4 py-2.5 font-sans font-semibold text-foreground whitespace-nowrap">
+                            {fuenteObj?.nombre || fuenteObj?.codigo || 'Fuente'}
+                          </td>
+                          <td className="px-4 py-2.5 font-bold text-foreground max-w-[220px] truncate" title={s.run_id}>
+                            {s.run_id}
+                          </td>
+                          <td className="px-4 py-2.5 font-sans">
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                s.estado === 'ok'
+                                  ? 'bg-health-green/10 text-health-green'
+                                  : s.estado === 'error'
+                                  ? 'bg-health-red-soft text-health-red'
+                                  : 'bg-health-amber-soft text-health-amber'
+                              }`}
+                            >
+                              {s.estado}
+                            </span>
+                          </td>
+                          <td className="px-4 py-2.5">{s.leidos}</td>
+                          <td className="px-4 py-2.5 text-health-green">{s.creados}</td>
+                          <td className="px-4 py-2.5 text-terracotta">{s.actualizados}</td>
+                          <td className="px-4 py-2.5">
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                erroresArr.length > 0
+                                  ? 'bg-health-red-soft text-health-red'
+                                  : 'bg-muted text-muted-foreground'
+                              }`}
+                            >
+                              {erroresArr.length}
+                            </span>
+                          </td>
+                        </tr>
+                        {estaSeleccionado && (
+                          <tr className="bg-surface/70">
+                            <td colSpan={8} className="px-5 py-4 font-sans text-xs space-y-2">
+                              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-border">
+                                <div className="font-mono text-[11px] text-foreground">
+                                  <strong>Ejecución:</strong> {s.run_id} ·{' '}
+                                  <strong>Fin:</strong>{' '}
+                                  {s.fin ? new Date(s.fin).toLocaleString('es-CL') : 'En curso / sin cierre'} ·{' '}
+                                  <strong>Eliminados:</strong> {s.eliminados ?? 0}
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => setRunSeleccionadoId(null)}
+                                  className="text-[11px] font-mono text-muted-foreground hover:text-foreground cursor-pointer"
+                                >
+                                  Cerrar detalle
+                                </button>
+                              </div>
+                              {erroresArr.length === 0 ? (
+                                <p className="text-health-green font-mono text-[11px]">
+                                  ✓ Sin errores registrados en esta ejecución.
+                                </p>
+                              ) : (
+                                <div className="space-y-1.5">
+                                  <div className="text-[11px] font-mono font-bold text-health-red">
+                                    Detalle de errores ({erroresArr.length}):
+                                  </div>
+                                  <pre className="p-3 rounded-xl bg-background border border-health-red/30 text-[11px] font-mono text-foreground overflow-x-auto max-h-56">
+                                    {JSON.stringify(erroresArr, null, 2)}
+                                  </pre>
+                                </div>
+                              )}
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
                   {syncs.length === 0 && (
                     <tr>
-                      <td colSpan={6} className="px-4 py-6 text-center text-muted-foreground font-sans">
+                      <td colSpan={8} className="px-4 py-6 text-center text-muted-foreground font-sans">
                         No hay ejecuciones registradas todavía.
                       </td>
                     </tr>

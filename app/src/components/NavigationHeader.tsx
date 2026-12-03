@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { DevUserSelector, type UsuarioPrueba } from './DevUserSelector';
 import { DatosAl } from './DatosAl';
+import { NotificacionesBell } from './NotificacionesBell';
 import {
   Radio,
   ClipboardList,
@@ -118,8 +119,9 @@ export const NavigationHeader: React.FC<{
           </nav>
         </div>
 
-        <div className="flex items-center gap-3">
-          <DatosAl />
+        <div className="flex items-center gap-2.5 sm:gap-3">
+          <DatosAl esAdmin={esAdmin} />
+          <NotificacionesBell usuarioActual={usuarioActual} />
           <button
             onClick={toggleTheme}
             className="w-9 h-9 rounded-full border border-border bg-card flex items-center justify-center text-muted-foreground hover:text-foreground hover:border-border-strong transition-colors"
