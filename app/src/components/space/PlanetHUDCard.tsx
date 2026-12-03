@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { ProyectoView } from '../../data/proyectoView';
-import { User, Building2, MessageSquareQuote, ChevronUp, ChevronDown, ExternalLink } from 'lucide-react';
+import { User, Building2, ChevronUp, ChevronDown, ExternalLink } from 'lucide-react';
+import { LaikaIcon } from '../LaikaIcon';
 import * as Popover from '@radix-ui/react-popover';
 import { CompartirPopover } from '../CompartirPopover';
 import { useNavigationStore } from './navigationStore';
@@ -242,14 +243,14 @@ export const PlanetHUDCard: React.FC<PlanetHUDCardProps> = ({ proyecto, isMobile
               </div>
             </div>
 
-            {/* ACCIONES: COPILOTO + ABRIR EN FUENTE */}
+            {/* ACCIONES: LAIKA + ABRIR EN FUENTE */}
             <div className="pt-2 border-t border-border flex items-center gap-2">
               <button
                 onClick={() => abrirChatConProyecto(proyecto.id)}
                 className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-surface hover:bg-muted border border-border text-foreground font-sans text-xs font-semibold transition-colors"
               >
-                <MessageSquareQuote className="w-3.5 h-3.5 text-terracotta shrink-0" />
-                <span>Copiloto</span>
+                <LaikaIcon className="w-4 h-4 text-terracotta shrink-0" />
+                <span>LAIKA</span>
               </button>
               {proyecto.url_origen && (
                 <a

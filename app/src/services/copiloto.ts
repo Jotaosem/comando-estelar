@@ -38,7 +38,7 @@ export async function preguntarCopiloto({
   if (!copilotoUrl || typeof copilotoUrl !== 'string' || !copilotoUrl.trim()) {
     return {
       error: true,
-      respuesta: 'Copiloto no configurado',
+      respuesta: 'LAIKA no está configurada',
     };
   }
 
@@ -64,7 +64,7 @@ export async function preguntarCopiloto({
   if (!token) {
     return {
       error: true,
-      respuesta: 'Inicia sesión para usar el Copiloto',
+      respuesta: 'Inicia sesión para consultar a LAIKA',
     };
   }
 
@@ -106,12 +106,12 @@ export async function preguntarCopiloto({
       if (err?.name === 'AbortError') {
         return {
           error: true,
-          respuesta: 'El Copiloto tardó demasiado. Intenta de nuevo.',
+          respuesta: 'LAIKA tardó demasiado en responder. Intenta de nuevo.',
         };
       }
       return {
         error: true,
-        respuesta: err?.message || 'Error de conexión con el Copiloto.',
+        respuesta: err?.message || 'Error de conexión con LAIKA.',
       };
     }
 
@@ -136,12 +136,12 @@ export async function preguntarCopiloto({
         if (refreshErr?.name === 'AbortError') {
           return {
             error: true,
-            respuesta: 'El Copiloto tardó demasiado. Intenta de nuevo.',
+            respuesta: 'LAIKA tardó demasiado en responder. Intenta de nuevo.',
           };
         }
         return {
           error: true,
-          respuesta: 'No fue posible renovar la sesión del Copiloto.',
+          respuesta: 'No fue posible renovar la sesión de LAIKA.',
         };
       }
     }
@@ -160,7 +160,7 @@ export async function preguntarCopiloto({
     }
 
     // Errores 400 / 401 / 403 / 502 / etc.
-    let errorTexto = 'Error al comunicarse con el Copiloto.';
+    let errorTexto = 'Error al comunicarse con LAIKA.';
     try {
       const errorJson = await response.json();
       if (errorJson && typeof errorJson.respuesta === 'string' && errorJson.respuesta.trim()) {
@@ -182,12 +182,12 @@ export async function preguntarCopiloto({
     if (outerErr?.name === 'AbortError') {
       return {
         error: true,
-        respuesta: 'El Copiloto tardó demasiado. Intenta de nuevo.',
+        respuesta: 'LAIKA tardó demasiado en responder. Intenta de nuevo.',
       };
     }
     return {
       error: true,
-      respuesta: outerErr?.message || 'Error inesperado al contactar al Copiloto.',
+      respuesta: outerErr?.message || 'Error inesperado al contactar a LAIKA.',
     };
   }
 }

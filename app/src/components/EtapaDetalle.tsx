@@ -7,10 +7,10 @@ import {
   PlayCircle,
   AlertCircle,
   History,
-  MessageSquareQuote,
   X,
   ChevronDown,
 } from 'lucide-react';
+import { LaikaIcon } from './LaikaIcon';
 import { useNavigationStore } from './space/navigationStore';
 
 interface EtapaDetalleProps {
@@ -349,14 +349,14 @@ export const EtapaDetalle: React.FC<EtapaDetalleProps> = ({
         </div>
       )}
 
-      {/* Botón Consultar al Copiloto sobre esta etapa */}
+      {/* Botón Consultar a LAIKA sobre esta etapa */}
       <div className="pt-2 border-t border-border">
         <button
           onClick={() => abrirChatConProyecto(proyecto.id)}
           className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-surface hover:bg-muted border border-border text-foreground font-sans text-xs font-semibold transition-colors"
         >
-          <MessageSquareQuote className="w-3.5 h-3.5 text-terracotta" />
-          <span>Consultar al copiloto sobre esta etapa</span>
+          <LaikaIcon className="w-4 h-4 text-terracotta" />
+          <span>Consultar a LAIKA sobre esta etapa</span>
         </button>
       </div>
     </div>

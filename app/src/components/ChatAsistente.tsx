@@ -2,16 +2,15 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import type { UsuarioPrueba } from './DevUserSelector';
 import {
-  Sparkles,
   X,
   Send,
   ThumbsUp,
   ThumbsDown,
-  MessageSquare,
   RotateCcw,
   RefreshCw,
   AlertCircle,
 } from 'lucide-react';
+import { LaikaIcon } from './LaikaIcon';
 import { useNavigationStore } from './space/navigationStore';
 import { useProyectos } from '../hooks/useProyectos';
 import { preguntarCopiloto, type MensajeHistorial } from '../services/copiloto';
@@ -56,7 +55,7 @@ function crearMensajeBienvenida(nombreSaludo: string): Mensaje {
   return {
     id: 'msg-inicial',
     autor: 'assistant',
-    texto: `Hola ${nombreSaludo}. Soy el Copiloto de Comando Estelar.\nPuedes consultarme sobre el estado de un proyecto, qué bloqueos tiene o cuándo se proyecta su término.\n\nFuente: Notion vía sync`,
+    texto: `Hola ${nombreSaludo}. Soy LAIKA, tu copiloto IA en Comando Estelar.\nPuedes consultarme sobre el estado de un proyecto, qué bloqueos tiene o cuándo se proyecta su término.\n\nFuente: Notion vía sync`,
     timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
   };
 }
@@ -389,20 +388,20 @@ export const ChatAsistente: React.FC<ChatAsistenteProps> = ({
 
   return (
     <>
-      {/* Botón Flotante con posición fija cuidada para no tapar radar ni controles */}
+      {/* Botón Flotante LAIKA con ícono de perro de perfil */}
       <button
         ref={botonRef}
         onClick={handleAbrir}
-        className="fixed bottom-6 right-6 z-40 bg-terracotta hover:opacity-95 text-white p-3.5 rounded-full shadow-cta flex items-center gap-2.5 transition-all transform hover:scale-105 active:scale-95 border border-terracotta cursor-pointer"
-        title="Abrir Copiloto IA"
-        aria-label="Abrir Copiloto IA"
+        className="fixed bottom-6 right-6 z-40 bg-terracotta hover:opacity-95 text-white px-4 py-3 rounded-full shadow-cta flex items-center gap-2.5 transition-all transform hover:scale-105 active:scale-95 border border-terracotta cursor-pointer"
+        title="Abrir LAIKA · Copiloto IA"
+        aria-label="Abrir Copiloto IA LAIKA"
       >
-        <div className="relative">
-          <MessageSquare className="w-5 h-5 text-white" />
-          <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-white animate-ping" />
+        <div className="relative flex items-center justify-center">
+          <LaikaIcon className="w-5 h-5 text-white" />
+          <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-white animate-ping" />
         </div>
-        <span className="font-sans tracking-wide uppercase font-bold text-xs pr-1">
-          Copiloto IA
+        <span className="font-sans tracking-wider uppercase font-bold text-xs pr-0.5">
+          LAIKA
         </span>
       </button>
 
@@ -412,7 +411,7 @@ export const ChatAsistente: React.FC<ChatAsistenteProps> = ({
           id="copiloto-panel-container"
           role="dialog"
           aria-modal="true"
-          aria-label="Panel del Copiloto IA"
+          aria-label="Panel de LAIKA · Copiloto IA"
           onWheel={(e) => e.stopPropagation()}
           onTouchMove={(e) => e.stopPropagation()}
           className="fixed inset-y-0 right-0 h-[100dvh] max-h-[100dvh] w-full sm:w-[420px] bg-card text-foreground backdrop-blur-2xl shadow-panel z-50 flex flex-col overflow-hidden border-l border-border animate-in slide-in-from-right duration-200"
@@ -421,17 +420,17 @@ export const ChatAsistente: React.FC<ChatAsistenteProps> = ({
           <div className="p-4 border-b border-border flex items-center justify-between bg-surface">
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-xl bg-card border border-border flex items-center justify-center text-terracotta shadow-sm">
-                <Sparkles className="w-5 h-5" />
+                <LaikaIcon className="w-5 h-5" />
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h3 className="font-sans font-bold text-sm text-foreground tracking-tight uppercase">
-                    Copiloto IA
+                  <h3 className="font-sans font-bold text-sm text-foreground tracking-wider uppercase">
+                    LAIKA
                   </h3>
-                  <span className="inline-block w-2 h-2 rounded-full bg-health-green" title="Conectado a n8n" />
+                  <span className="inline-block w-2 h-2 rounded-full bg-health-green" title="Conectada a n8n" />
                 </div>
                 <p className="text-[10px] font-mono text-muted-foreground">
-                  Comando Estelar · Agente Táctico
+                  Comando Estelar · Copiloto IA
                 </p>
               </div>
             </div>
@@ -450,8 +449,8 @@ export const ChatAsistente: React.FC<ChatAsistenteProps> = ({
                 type="button"
                 onClick={handleCerrar}
                 className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
-                title="Cerrar copiloto (Esc)"
-                aria-label="Cerrar copiloto"
+                title="Cerrar LAIKA (Esc)"
+                aria-label="Cerrar LAIKA"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -492,7 +491,7 @@ export const ChatAsistente: React.FC<ChatAsistenteProps> = ({
                   }`}
                 >
                   <div className="flex items-center gap-1.5 mb-1 text-[10px] text-muted-foreground font-mono">
-                    <span>{isAssistant ? 'COPILOTO_IA' : usuarioActual.nombre}</span>
+                    <span>{isAssistant ? 'LAIKA' : usuarioActual.nombre}</span>
                     <span>•</span>
                     <span>{m.timestamp}</span>
                   </div>
