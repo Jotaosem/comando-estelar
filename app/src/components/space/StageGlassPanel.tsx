@@ -23,26 +23,30 @@ export const StageGlassPanel: React.FC<StageGlassPanelProps> = ({
       <motion.div
         id="stage-glass-panel-container"
         style={{
-          zIndex: Z_LAYERS.HUD,
-          bottom: isMobile ? 0 : `${40 + 16}px`, // Barra leyenda (40px) + margen (16px)
-          paddingBottom: isMobile ? undefined : `${SAFE_ZONE_FAB}px`,
+          zIndex: isMobile ? Z_LAYERS.COPILOTO_PANEL : Z_LAYERS.HUD,
+          bottom: isMobile ? 0 : '56px', // Barra leyenda (40px) + margen (16px)
         }}
         initial={isMobile ? { y: '100%' } : { x: '100%', opacity: 0 }}
         animate={isMobile ? { y: 0 } : { x: 0, opacity: 1 }}
         exit={isMobile ? { y: '100%' } : { x: '100%', opacity: 0 }}
         transition={{ type: 'spring', damping: 25, stiffness: 220 }}
-        className={`fixed text-foreground overflow-y-auto ${
+        className={`fixed text-foreground overflow-y-auto overscroll-contain ${
           isMobile
-            ? 'left-0 right-0 max-h-[85vh] rounded-t-3xl border-t border-border p-3'
-            : 'top-[calc(64px+40px+8px)] right-4 w-[380px] max-w-[calc(100vw-32px)] rounded-2xl p-1 pb-24'
+            ? 'left-0 right-0 max-h-[78dvh] rounded-t-3xl bg-card border-t border-border shadow-panel p-3 pb-24'
+            : 'top-[168px] right-4 w-[min(390px,calc(100vw-384px))] min-w-[300px] max-w-[calc(100vw-32px)] rounded-2xl p-0.5'
         }`}
       >
-        <EtapaDetalle
-          etapa={etapa}
-          proyecto={proyecto}
-          onClose={onClose}
-          isModal={true}
-        />
+        {isMobile && (
+          <div className="w-10 h-1 rounded-full bg-border-strong mx-auto mb-2.5 shrink-0" />
+        )}
+        <div style={isMobile ? undefined : { paddingBottom: `${Math.min(SAFE_ZONE_FAB, 84)}px` }}>
+          <EtapaDetalle
+            etapa={etapa}
+            proyecto={proyecto}
+            onClose={onClose}
+            isModal={true}
+          />
+        </div>
       </motion.div>
     </AnimatePresence>
   );

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import type { ProyectoView } from '../data/proyectoView';
 import {
   Flame,
@@ -12,11 +12,14 @@ import {
   Download,
   ChevronLeft,
   ChevronRight,
+  Orbit,
 } from 'lucide-react';
 
 interface ProyectosTablaProps {
   proyectos: ProyectoView[];
   onSelectProyecto: (p: ProyectoView) => void;
+  onVerEnGalaxia?: (p: ProyectoView) => void;
+  proyectoDestacadoId?: string | null;
   onLimpiarFiltros?: () => void;
 }
 
@@ -44,11 +47,16 @@ const semaforoScore: Record<string, number> = {
 export const ProyectosTabla: React.FC<ProyectosTablaProps> = ({
   proyectos,
   onSelectProyecto,
+  onVerEnGalaxia,
+  proyectoDestacadoId = null,
   onLimpiarFiltros,
 }) => {
   const [sortCol, setSortCol] = useState<SortColumn>('estado');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
-  const [pagina, setPagina] = useState<number>(1);
+  const [paginaState, setPaginaState] = useState<{ focoId: string | null; num: number }>({
+    focoId: proyectoDestacadoId,
+    num: 1,
+  });
   const itemsPorPagina = 25;
 
   const handleSort = (col: SortColumn) => {
@@ -116,6 +124,34 @@ export const ProyectosTabla: React.FC<ProyectosTablaProps> = ({
 
   const totalPaginas = Math.ceil(proyectosOrdenados.length / itemsPorPagina);
   const debePaginar = proyectosOrdenados.length > itemsPorPagina;
+
+  const paginaDestacado = useMemo(() => {
+    if (!proyectoDestacadoId) return 1;
+    const idx = proyectosOrdenados.findIndex((p) => p.id === proyectoDestacadoId);
+    return idx === -1 ? 1 : Math.floor(idx / itemsPorPagina) + 1;
+  }, [proyectoDestacadoId, proyectosOrdenados, itemsPorPagina]);
+
+  const pagina =
+    paginaState.focoId === proyectoDestacadoId
+      ? Math.min(Math.max(1, paginaState.num), Math.max(1, totalPaginas))
+      : paginaDestacado;
+
+  const setPagina = (updater: number | ((p: number) => number)) => {
+    const next = typeof updater === 'function' ? updater(pagina) : updater;
+    setPaginaState({ focoId: proyectoDestacadoId, num: next });
+  };
+
+  // Scroll suave hacia la fila del proyecto destacado
+  useEffect(() => {
+    if (!proyectoDestacadoId) return;
+    const t = setTimeout(() => {
+      const row = document.querySelector<HTMLElement>(
+        `tr[data-proyecto-row="${CSS.escape(proyectoDestacadoId)}"]`
+      );
+      row?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 80);
+    return () => clearTimeout(t);
+  }, [proyectoDestacadoId, pagina]);
 
   const proyectosPaginados = useMemo(() => {
     if (!debePaginar) return proyectosOrdenados;
@@ -363,6 +399,11 @@ export const ProyectosTabla: React.FC<ProyectosTablaProps> = ({
                     {getSortIcon('actualizado')}
                   </div>
                 </th>
+                {onVerEnGalaxia && (
+                  <th className="p-3 whitespace-nowrap text-right">
+                    <span>Vista</span>
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-border text-foreground">
@@ -370,6 +411,7 @@ export const ProyectosTabla: React.FC<ProyectosTablaProps> = ({
                 const isCritico = p.semaforo === 'rojo';
                 const isAlerta = p.semaforo === 'amarillo';
                 const isCerrado = p.cerrado;
+                const isDestacado = proyectoDestacadoId === p.id;
                 const estadoTexto = isCritico
                   ? 'Crítico'
                   : isAlerta
@@ -382,7 +424,7 @@ export const ProyectosTabla: React.FC<ProyectosTablaProps> = ({
                   : isAlerta
                     ? 'text-health-amber'
                     : isCerrado
-                      ? 'text-sand'
+                      ? 'text-taupe'
                       : 'text-health-green';
                 const StatusIcon = isCritico
                   ? Flame
@@ -402,6 +444,8 @@ export const ProyectosTabla: React.FC<ProyectosTablaProps> = ({
                 return (
                   <tr
                     key={p.id}
+                    data-proyecto-row={p.id}
+                    data-proyecto-activo={isDestacado ? 'true' : undefined}
                     tabIndex={0}
                     onClick={() => onSelectProyecto(p)}
                     onKeyDown={(e) => {
@@ -409,7 +453,9 @@ export const ProyectosTabla: React.FC<ProyectosTablaProps> = ({
                         onSelectProyecto(p);
                       }
                     }}
-                    className="cursor-pointer hover:bg-muted/50 focus:bg-muted focus:outline-none transition-colors group"
+                    className={`cursor-pointer hover:bg-muted/50 focus:bg-muted focus:outline-none transition-colors group ${
+                      isDestacado ? 'bg-terracotta/10 ring-1 ring-inset ring-terracotta/50' : ''
+                    }`}
                   >
                     {/* Estado: Primera columna sticky */}
                     <td className="p-3 sticky left-0 z-10 bg-card group-hover:bg-muted/70 group-focus:bg-muted/70 transition-colors whitespace-nowrap border-r border-border/50">
@@ -491,6 +537,22 @@ export const ProyectosTabla: React.FC<ProyectosTablaProps> = ({
                     <td className="p-3 whitespace-nowrap text-[10px] text-muted-foreground">
                       {p.ultima_actualizacion?.slice(0, 10) || 'Reciente'}
                     </td>
+                    {onVerEnGalaxia && (
+                      <td className="p-3 whitespace-nowrap text-right">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onVerEnGalaxia(p);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface hover:bg-terracotta/15 border border-border hover:border-terracotta text-[11px] font-mono font-semibold text-foreground hover:text-terracotta-text transition-colors cursor-pointer"
+                          title={`Ver ${p.nombre} en la Galaxia 3D`}
+                        >
+                          <Orbit className="w-3 h-3 text-terracotta" />
+                          <span>Galaxia</span>
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 );
               })}

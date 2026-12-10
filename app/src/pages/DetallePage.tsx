@@ -9,6 +9,7 @@ import { useProyectoDetalleOperativo } from '../hooks/useProyectoDetalleOperativ
 import { GalaxySearchBar } from '../components/space/GalaxySearchBar';
 import { EtapaDetalle } from '../components/EtapaDetalle';
 import { MisionesErrorBoundary } from '../components/MisionesErrorBoundary';
+import { useNavigationStore } from '../components/space/navigationStore';
 import type { UsuarioPrueba } from '../components/DevUserSelector';
 import {
   ArrowLeft,
@@ -22,6 +23,7 @@ import {
   History,
   AlertTriangle,
   Info,
+  Orbit,
 } from 'lucide-react';
 
 interface DetallePageProps {
@@ -51,15 +53,34 @@ export const DetallePage: React.FC<DetallePageProps> = ({ usuarioActual }) => {
     };
   }, [proyectoBase, detalleOperativo]);
 
-  // Sincronización con URL (?etapa=<id>)
+  // Sincronización con URL (?etapa=<id>&tarea=<id>)
   const etapaParam = searchParams.get('etapa');
+  const tareaParam = searchParams.get('tarea');
   const [mostrarCalculo, setMostrarCalculo] = useState<boolean>(false);
   const detallePanelRef = useRef<HTMLDivElement>(null);
+  const seleccionarProyectoStore = useNavigationStore((s) => s.seleccionarProyecto);
 
-  // Scroll inicial arriba al montar o cambiar de proyecto
+  // Scroll inicial arriba al cambiar de proyecto, o al detalle de etapa si viene con ?etapa= / ?tarea=
   useEffect(() => {
+    if (etapaParam || tareaParam) {
+      const t = setTimeout(() => {
+        detallePanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 150);
+      return () => clearTimeout(t);
+    }
     window.scrollTo(0, 0);
-  }, [id]);
+  }, [id, etapaParam, tareaParam]);
+
+  const verEnGalaxia = () => {
+    if (!proyecto) return;
+    seleccionarProyectoStore(proyecto);
+    try {
+      localStorage.setItem('vista_proyectos', 'galaxia');
+    } catch {
+      // ignore
+    }
+    navigate(`/?vista=galaxia&proyecto=${encodeURIComponent(proyecto.id)}`);
+  };
 
   // Determinar etapa seleccionada: etapa de URL o etapa actual por defecto
   const etapaSeleccionada = React.useMemo(() => {
@@ -158,15 +179,25 @@ export const DetallePage: React.FC<DetallePageProps> = ({ usuarioActual }) => {
     <MisionesErrorBoundary fallbackTitle="Error al cargar el detalle del proyecto">
       <div className="w-full space-y-6 pb-24 text-foreground font-sans">
         {/* BARRA SUPERIOR DE NAVEGACIÓN Y BÚSQUEDA GLOBAL */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 pb-4 border-b border-border">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 sm:gap-4 pb-4 border-b border-border">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <Link
-              to="/"
+              to={`/?proyecto=${encodeURIComponent(proyecto.id)}`}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface border border-border hover:bg-muted text-xs font-mono text-muted-foreground hover:text-foreground transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Volver a misiones</span>
             </Link>
+            <button
+              type="button"
+              data-ver-en-galaxia="true"
+              onClick={verEnGalaxia}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-card border border-terracotta/60 hover:border-terracotta text-xs font-mono font-semibold text-terracotta-text hover:bg-terracotta/10 transition-colors cursor-pointer shadow-sm"
+              title="Ver este proyecto en la vista Galaxia 3D"
+            >
+              <Orbit className="w-3.5 h-3.5 text-terracotta" />
+              <span>Ver en Galaxia</span>
+            </button>
             <div className="font-mono text-xs text-muted-foreground flex items-center gap-2 flex-wrap">
               <span>
                 Área: <strong className="text-foreground">{proyecto.area_nombre}</strong>
@@ -185,7 +216,7 @@ export const DetallePage: React.FC<DetallePageProps> = ({ usuarioActual }) => {
             </div>
           </div>
 
-          <div className="w-full sm:w-80">
+          <div className="w-full lg:w-80">
             <GalaxySearchBar
               proyectos={proyectos}
               onSelectProyecto={(p) => navigate(`/proyectos/${p.id}`)}
@@ -195,7 +226,7 @@ export const DetallePage: React.FC<DetallePageProps> = ({ usuarioActual }) => {
         </div>
 
         {/* CABECERA PRINCIPAL */}
-        <div className="panel p-6 bg-card border border-border shadow-panel space-y-4">
+        <div className="panel p-4 sm:p-6 bg-card border border-border shadow-panel space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="space-y-1.5 max-w-3xl">
               <div className="flex flex-wrap items-center gap-2">
@@ -229,7 +260,7 @@ export const DetallePage: React.FC<DetallePageProps> = ({ usuarioActual }) => {
             </div>
 
             {/* Métricas clave cabecera & botón Notion */}
-            <div className="flex flex-col sm:flex-row items-end sm:items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto justify-between sm:justify-end">
               <div className="flex items-center gap-2 text-xs font-mono">
                 <div className="p-3 bg-surface rounded-xl border border-border text-center min-w-[70px]">
                   <span className="text-[10px] text-muted-foreground block uppercase">Avance</span>
@@ -278,7 +309,7 @@ export const DetallePage: React.FC<DetallePageProps> = ({ usuarioActual }) => {
           )}
 
           {/* Grilla de Fechas y Responsables */}
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-3 border-t border-border font-mono text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-border font-mono text-xs">
             <div>
               <span className="text-muted-foreground block text-[10px] uppercase">Compromiso</span>
               {renderDatoNotion(proyecto.fecha_comprometida)}
@@ -437,6 +468,7 @@ export const DetallePage: React.FC<DetallePageProps> = ({ usuarioActual }) => {
             <EtapaDetalle
               etapa={etapaSeleccionada}
               proyecto={proyecto}
+              tareaDestacadaId={tareaParam}
             />
           </div>
         )}

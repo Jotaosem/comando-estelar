@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, Suspense, lazy, useRef, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   ChevronRight,
   ArrowLeft,
@@ -38,7 +39,33 @@ export const SemanticGalaxyDirector: React.FC<SemanticGalaxyDirectorProps> = ({
     resetInicioTrigger,
   } = useNavigationStore();
 
+  const [, setSearchParams] = useSearchParams();
   const lastResetInicioRef = useRef<number>(resetInicioTrigger);
+
+  const limpiarProyectoDeUrl = useCallback(() => {
+    setSearchParams(
+      (prev) => {
+        if (!prev.has('proyecto')) return prev;
+        const next = new URLSearchParams(prev);
+        next.delete('proyecto');
+        return next;
+      },
+      { replace: true }
+    );
+  }, [setSearchParams]);
+
+  const handleIrAGalaxia = useCallback(() => {
+    irAGalaxia();
+    limpiarProyectoDeUrl();
+  }, [irAGalaxia, limpiarProyectoDeUrl]);
+
+  const handleVolverUnNivel = useCallback(() => {
+    const nivelAntes = useNavigationStore.getState().nivel;
+    volverUnNivel();
+    if (nivelAntes === 'planeta') {
+      limpiarProyectoDeUrl();
+    }
+  }, [volverUnNivel, limpiarProyectoDeUrl]);
 
   const [hoverStageData, setHoverStageData] = useState<StageTooltipData | null>(null);
   const tooltipTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -220,41 +247,44 @@ export const SemanticGalaxyDirector: React.FC<SemanticGalaxyDirectorProps> = ({
 
   return (
     <div className="w-full h-full relative flex flex-col flex-1 min-h-0 overflow-hidden bg-background select-none">
-      {/* 1. Breadcrumb Táctico */}
+      {/* 1. Breadcrumb Táctico (responsivo con scroll horizontal suave en móvil) */}
       {nivel !== 'galaxia' && selectedProyectoEnriquecido && (
-        <div className="h-10 min-h-[40px] px-4 bg-surface/90 border-b border-border flex items-center gap-2 text-xs font-mono text-muted-foreground shrink-0 z-20">
+        <div className="h-10 min-h-[40px] px-3 sm:px-4 bg-surface/90 border-b border-border flex items-center gap-1.5 sm:gap-2 text-xs font-mono text-muted-foreground shrink-0 z-20 overflow-x-auto">
           <button
-            onClick={irAGalaxia}
-            className="hover:text-foreground text-terracotta transition-colors flex items-center gap-1 font-semibold"
+            type="button"
+            onClick={handleIrAGalaxia}
+            className="hover:text-foreground text-terracotta-text transition-colors flex items-center gap-1 font-semibold shrink-0 cursor-pointer"
           >
             <span>MISIONES</span>
           </button>
-          <ChevronRight className="w-3.5 h-3.5 text-border-strong" />
-          <span className="uppercase text-muted-foreground">
+          <ChevronRight className="w-3.5 h-3.5 text-border-strong shrink-0" />
+          <span className="uppercase text-muted-foreground shrink-0 hidden sm:inline">
             {selectedProyectoEnriquecido.area_nombre || selectedProyectoEnriquecido.area_solicitante}
           </span>
-          <ChevronRight className="w-3.5 h-3.5 text-border-strong" />
-          <span className="text-foreground font-semibold truncate max-w-[200px]">
+          <ChevronRight className="w-3.5 h-3.5 text-border-strong shrink-0 hidden sm:inline" />
+          <span className="text-foreground font-semibold truncate max-w-[140px] sm:max-w-[220px]">
             {selectedProyectoEnriquecido.callsign || selectedProyectoEnriquecido.nombre.split('(')[0].trim()}
           </span>
 
           {nivel === 'etapa' && selectedEtapa && (
             <>
-              <ChevronRight className="w-3.5 h-3.5 text-border-strong" />
-              <span className="text-terracotta font-semibold truncate">
+              <ChevronRight className="w-3.5 h-3.5 text-border-strong shrink-0" />
+              <span className="text-terracotta-text font-semibold truncate max-w-[130px] sm:max-w-[200px]">
                 {selectedEtapa.orden}. {selectedEtapa.nombre}
               </span>
             </>
           )}
 
-          <div className="ml-auto">
+          <div className="ml-auto shrink-0 pl-2">
             <button
-              onClick={volverUnNivel}
-              className="px-2.5 py-1 rounded-full bg-card border border-border hover:border-terracotta text-foreground text-[10px] font-mono transition-all flex items-center gap-1 shadow-sm"
+              type="button"
+              onClick={handleVolverUnNivel}
+              className="px-2.5 py-1 rounded-full bg-card border border-border hover:border-terracotta text-foreground text-[10px] font-mono transition-all flex items-center gap-1 shadow-sm cursor-pointer whitespace-nowrap"
               title="Volver (Esc)"
             >
               <ArrowLeft className="w-3 h-3" />
-              <span>VOLVER (ESC)</span>
+              <span className="hidden xs:inline">VOLVER (ESC)</span>
+              <span className="xs:hidden">VOLVER</span>
             </button>
           </div>
         </div>
@@ -423,8 +453,8 @@ export const SemanticGalaxyDirector: React.FC<SemanticGalaxyDirectorProps> = ({
         />
       )}
 
-      {/* 7. Barra Leyenda inferior (40px) */}
-      <div className="h-10 min-h-[40px] z-30 px-4 bg-surface/95 backdrop-blur-md border-t border-border flex items-center justify-between text-[11px] font-mono text-muted-foreground pointer-events-auto shrink-0 select-none">
+      {/* 7. Barra Leyenda inferior (40px, responsive con scroll horizontal en pantallas angostas) */}
+      <div className="h-10 min-h-[40px] z-30 px-3 sm:px-4 bg-surface/95 backdrop-blur-md border-t border-border flex items-center justify-between gap-2 text-[11px] font-mono text-muted-foreground pointer-events-auto shrink-0 select-none overflow-x-auto">
         <div className="flex items-center gap-2 sm:gap-3">
           <span className="text-[10px] uppercase text-muted-foreground hidden sm:inline">Filtro:</span>
 

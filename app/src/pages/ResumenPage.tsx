@@ -24,6 +24,9 @@ import {
   Layers,
   LayoutGrid,
   Table,
+  Orbit,
+  FileText,
+  X,
 } from 'lucide-react';
 
 interface ResumenPageProps {
@@ -42,8 +45,14 @@ export const ResumenPage: React.FC<ResumenPageProps> = ({
   const [searchParams, setSearchParams] = useSearchParams();
   const triggerCentrar = useNavigationStore((s) => s.triggerCentrar);
   const seleccionarProyecto = useNavigationStore((s) => s.seleccionarProyecto);
+  const irAGalaxia = useNavigationStore((s) => s.irAGalaxia);
+  const proyectoSeleccionadoStore = useNavigationStore((s) => s.proyecto);
   const resetInicioTrigger = useNavigationStore((s) => s.resetInicioTrigger);
   const lastResetInicioRef = React.useRef<number>(resetInicioTrigger);
+  const lastAppliedUrlProyectoRef = React.useRef<string | null>(null);
+
+  const proyectoUrlId = searchParams.get('proyecto');
+  const proyectoEnFocoId: string | null = proyectoUrlId || proyectoSeleccionadoStore?.id || null;
 
   const [filtroSemaforo, setFiltroSemaforo] = useState<string>('todos');
   const [filtroArea, setFiltroArea] = useState<string>('todas');
@@ -64,16 +73,41 @@ export const ResumenPage: React.FC<ResumenPageProps> = ({
     return vistaInicialLista ? 'tarjetas' : 'galaxia';
   });
 
-  const cambiarVista = (nuevaVista: 'galaxia' | 'tarjetas' | 'tabla') => {
+  const cambiarVista = (nuevaVista: 'galaxia' | 'tarjetas' | 'tabla', proyectoObjetivo?: ProyectoView | null) => {
+    const objetivo = proyectoObjetivo ?? proyectoSeleccionadoStore ?? (proyectoEnFocoId ? proyectos.find((p) => p.id === proyectoEnFocoId) : null);
+
     setVista(nuevaVista);
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set('vista', nuevaVista);
+
+    if (objetivo) {
+      nextParams.set('proyecto', objetivo.id);
+      if (objetivo.cerrado || objetivo.cancelado) {
+        setMostrarCerradosCancelados(true);
+      }
+      if (nuevaVista === 'galaxia') {
+        seleccionarProyecto(objetivo);
+      }
+    }
+
     setSearchParams(nextParams, { replace: true });
     try {
       localStorage.setItem('vista_proyectos', nuevaVista);
     } catch {
       // ignore
     }
+  };
+
+  const quitarProyectoEnFoco = () => {
+    irAGalaxia();
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('proyecto');
+    setSearchParams(nextParams, { replace: true });
+    lastAppliedUrlProyectoRef.current = null;
+  };
+
+  const verProyectoEnGalaxia = (p: ProyectoView) => {
+    cambiarVista('galaxia', p);
   };
 
   const [matchingIds, setMatchingIds] = useState<Set<string> | null>(null);
@@ -83,6 +117,7 @@ export const ResumenPage: React.FC<ResumenPageProps> = ({
   React.useEffect(() => {
     if (resetInicioTrigger !== lastResetInicioRef.current) {
       lastResetInicioRef.current = resetInicioTrigger;
+      lastAppliedUrlProyectoRef.current = null;
       setFiltroSemaforo('todos');
       setFiltroArea('todas');
       setMostrarCerradosCancelados(false);
@@ -102,6 +137,36 @@ export const ResumenPage: React.FC<ResumenPageProps> = ({
   const proyectos: ProyectoView[] = isDemo
     ? ((proyectosCargados || obtenerProyectosSeed(usuarioActual)) as any[]).map(mapProyecto)
     : (proyectosCargados || []);
+
+  // Sincronizar ?proyecto=<id> y ?vista= cuando se llega desde la Ficha completa o al cambiar de vista
+  React.useEffect(() => {
+    if (!proyectoUrlId || proyectos.length === 0) return;
+    const key = `${vista}:${proyectoUrlId}`;
+    if (lastAppliedUrlProyectoRef.current === key) return;
+
+    const encontrado = proyectos.find((p) => p.id === proyectoUrlId);
+    if (!encontrado) return;
+
+    lastAppliedUrlProyectoRef.current = key;
+    if (encontrado.cerrado || encontrado.cancelado) {
+      setMostrarCerradosCancelados(true);
+    }
+    if (vista === 'galaxia') {
+      seleccionarProyecto(encontrado);
+    } else if (vista === 'tarjetas') {
+      setTimeout(() => {
+        const card = document.querySelector<HTMLElement>(
+          `[data-proyecto-card="${CSS.escape(encontrado.id)}"]`
+        );
+        card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 120);
+    }
+  }, [proyectoUrlId, vista, proyectos, seleccionarProyecto]);
+
+  const proyectoEnFoco = React.useMemo(
+    () => (proyectoEnFocoId ? proyectos.find((p) => p.id === proyectoEnFocoId) || null : null),
+    [proyectoEnFocoId, proyectos]
+  );
 
   const activasCount = proyectos.filter((p) => !p.cerrado && !p.cancelado).length;
   const cerradasCount = proyectos.filter((p) => p.cerrado || p.cancelado).length;
@@ -139,7 +204,13 @@ export const ResumenPage: React.FC<ResumenPageProps> = ({
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (isEditableElement(e.target)) return;
     if (e.key === 'Escape') {
+      const nivelAntes = useNavigationStore.getState().nivel;
       useNavigationStore.getState().volverUnNivel();
+      if (nivelAntes === 'planeta' && searchParams.has('proyecto')) {
+        const nextParams = new URLSearchParams(searchParams);
+        nextParams.delete('proyecto');
+        setSearchParams(nextParams, { replace: true });
+      }
       return;
     }
     if (proyectosFiltrados.length === 0) return;
@@ -219,19 +290,22 @@ export const ResumenPage: React.FC<ResumenPageProps> = ({
   }
 
   const renderToolbar = () => (
-    <header className="h-14 min-h-[56px] w-full px-3 sm:px-4 bg-surface/90 backdrop-blur-md border-b border-border flex items-center justify-between gap-2 sm:gap-3 z-30 shrink-0 select-none text-foreground">
+    <header className="min-h-[56px] h-auto py-2 w-full px-3 sm:px-4 bg-surface/90 backdrop-blur-md border-b border-border flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 sm:gap-3 z-30 shrink-0 select-none text-foreground">
       {/* Izquierda: Badge de misiones activas y cerradas */}
       <div className="flex items-center gap-2 shrink-0">
-        <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-card border border-border text-foreground font-mono text-xs shadow-sm">
-          <span className="w-1.5 h-1.5 rounded-full bg-terracotta" />
+        <div className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-card border border-border text-foreground font-mono text-[11px] sm:text-xs shadow-sm">
+          <span className="w-1.5 h-1.5 rounded-full bg-terracotta shrink-0" />
           <span className="font-bold">Misiones</span>
           <span className="text-muted-foreground">·</span>
-          <span>{activasCount} activas · {cerradasCount} cerradas</span>
+          <span>
+            {activasCount} <span className="hidden xs:inline">activas</span>
+            <span className="hidden sm:inline"> · {cerradasCount} cerradas</span>
+          </span>
         </div>
       </div>
 
       {/* Centro: Buscador unificado con Fuse y Dropdown en Portal */}
-      <div className="flex-1 max-w-xs sm:max-w-md mx-1">
+      <div className="flex-1 min-w-[180px] sm:min-w-[220px] max-w-full sm:max-w-md mx-0 sm:mx-1 order-3 lg:order-2 w-full lg:w-auto">
         <GalaxySearchBar
           proyectos={proyectos}
           onSelectProyecto={handleSelectBuscador}
@@ -241,7 +315,7 @@ export const ResumenPage: React.FC<ResumenPageProps> = ({
       </div>
 
       {/* Derecha: Filtros tácticos, Toggle Segmentado y Botón Centrar */}
-      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 font-mono text-xs">
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 font-mono text-xs order-2 lg:order-3 flex-wrap justify-end">
         {/* Botón Filtros en Mobile */}
         <button
           onClick={() => setMostrarFiltrosMobile(!mostrarFiltrosMobile)}
@@ -420,15 +494,67 @@ export const ResumenPage: React.FC<ResumenPageProps> = ({
   // Vistas 2D en PageLayout (tarjetas o tabla)
   return (
     <PageLayout usuarioActual={usuarioActual!} onCambiarUsuario={onCambiarUsuario || (() => {})}>
+      {/* Vistas 2D en PageLayout (tarjetas o tabla) */}
       <MisionesErrorBoundary fallbackTitle="Error al cargar la lista de proyectos">
-        <div onKeyDown={handleKeyDown} tabIndex={0} className="outline-none w-full space-y-6">
+        <div onKeyDown={handleKeyDown} tabIndex={0} className="outline-none w-full space-y-5">
           {renderToolbar()}
           {renderFiltrosMobile()}
+
+          {/* Banner de continuidad cuando el usuario cambió de vista con un proyecto activo */}
+          {proyectoEnFoco && (
+            <div
+              data-proyecto-foco-banner="true"
+              className="p-3 sm:p-3.5 rounded-2xl bg-card border border-terracotta/50 shadow-panel flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs font-mono"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-2 h-2 rounded-full bg-terracotta shrink-0" />
+                <span className="text-muted-foreground shrink-0">Proyecto activo:</span>
+                <strong className="text-foreground font-sans text-sm truncate">
+                  {proyectoEnFoco.nombre}
+                </strong>
+                <span className="hidden md:inline text-muted-foreground shrink-0">
+                  ({proyectoEnFoco.etapa_actual_nombre || proyectoEnFoco.fase_macro} · {proyectoEnFoco.avance_pct}%)
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => navigate(`/proyectos/${proyectoEnFoco.id}`)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-terracotta hover:opacity-90 text-white font-sans font-semibold text-xs shadow-cta cursor-pointer transition-all"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>Ficha completa</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => verProyectoEnGalaxia(proyectoEnFoco)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface hover:bg-muted border border-border hover:border-terracotta text-foreground font-mono text-xs cursor-pointer transition-colors"
+                >
+                  <Orbit className="w-3.5 h-3.5 text-terracotta" />
+                  <span>Ver en Galaxia</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={quitarProyectoEnFoco}
+                  className="p-1.5 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+                  title="Quitar foco del proyecto"
+                  aria-label="Quitar foco del proyecto"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
 
           {vista === 'tabla' ? (
             <ProyectosTabla
               proyectos={proyectosFiltrados}
-              onSelectProyecto={(p) => navigate(`/proyectos/${p.id}`)}
+              proyectoDestacadoId={proyectoEnFocoId}
+              onSelectProyecto={(p) => {
+                seleccionarProyecto(p);
+                navigate(`/proyectos/${p.id}`);
+              }}
+              onVerEnGalaxia={verProyectoEnGalaxia}
               onLimpiarFiltros={() => {
                 setFiltroSemaforo('todos');
                 setFiltroArea('todas');
@@ -492,9 +618,12 @@ export const ResumenPage: React.FC<ResumenPageProps> = ({
                     return m ? `${m[3]}/${m[2]}` : f;
                   };
 
+                  const isProyectoEnFoco = proyectoEnFocoId === p.id;
                   return (
                     <motion.div
                       key={p.id}
+                      data-proyecto-card={p.id}
+                      data-proyecto-activo={isProyectoEnFoco ? 'true' : undefined}
                       tabIndex={0}
                       layout
                       initial={{ opacity: 0, y: 15 }}
@@ -502,13 +631,16 @@ export const ResumenPage: React.FC<ResumenPageProps> = ({
                       transition={{ duration: 0.25, delay: idx * 0.03 }}
                       onClick={() => {
                         setFocoIndex(idx);
+                        seleccionarProyecto(p);
                         navigate(`/proyectos/${p.id}`);
                       }}
                       onMouseEnter={() => setFocoIndex(idx)}
-                      className={`relative group cursor-pointer rounded-3xl p-6 transition-all duration-200 flex flex-col justify-between overflow-hidden bg-card border ${
+                      className={`relative group cursor-pointer rounded-3xl p-5 sm:p-6 transition-all duration-200 flex flex-col justify-between overflow-hidden bg-card border ${
                         p.cerrado || p.cancelado ? 'opacity-70' : 'opacity-100'
                       } ${
-                        isFocused
+                        isProyectoEnFoco
+                          ? 'border-2 border-terracotta ring-2 ring-terracotta/30 shadow-panel'
+                          : isFocused
                           ? 'border-terracotta ring-2 ring-terracotta/20 shadow-panel scale-[1.01]'
                           : 'border-border hover:border-border-strong shadow-panel'
                       }`}
@@ -634,10 +766,19 @@ export const ResumenPage: React.FC<ResumenPageProps> = ({
                             <span className="truncate text-foreground font-medium">{p.responsable_comunicar_nombre}</span>
                           </div>
 
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span className="text-[10px] uppercase text-muted-foreground">
-                              {p.sprint_ingreso || 'Sprint 1'}
-                            </span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                verProyectoEnGalaxia(p);
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface hover:bg-terracotta/15 border border-border hover:border-terracotta text-[10px] font-mono font-semibold text-foreground hover:text-terracotta-text transition-colors cursor-pointer"
+                              title={`Ver ${p.nombre} en Galaxia 3D`}
+                            >
+                              <Orbit className="w-3 h-3 text-terracotta" />
+                              <span>Galaxia</span>
+                            </button>
                             <ChevronRight className="w-4 h-4 text-muted-foreground group-hover:text-terracotta transition-colors" />
                           </div>
                         </div>

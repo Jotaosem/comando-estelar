@@ -28,6 +28,8 @@ function contrastRatio(fg: string, bg: string): number {
 }
 
 test.describe('Mejoras Front: Logo Inicio, Sectores en Zoom y Modo Claro/Oscuro', () => {
+  test.describe.configure({ timeout: 60000 });
+
   test('1 · Clic en logo Comando Estelar vuelve al inicio (Galaxia) desde cualquier ruta o vista', async ({ page }) => {
     // 1) Desde /encuesta
     await page.goto('/encuesta?demo=true');
@@ -51,7 +53,7 @@ test.describe('Mejoras Front: Logo Inicio, Sectores en Zoom y Modo Claro/Oscuro'
 
     // 4) Desde nivel Planeta dentro de la Galaxia -> logo vuelve a Galaxia
     const planetChip = page.locator('[data-planet-chip="true"]').first();
-    await expect(planetChip).toBeVisible();
+    await expect(planetChip).toBeVisible({ timeout: 15000 });
     await planetChip.click();
     await expect(page.getByText(/NIVEL:/i)).toContainText(/planeta/i);
 
@@ -62,7 +64,7 @@ test.describe('Mejoras Front: Logo Inicio, Sectores en Zoom y Modo Claro/Oscuro'
 
   test('2 · En vista Galaxia los sectores siguen visibles y accesibles al hacer zoom-in con el mouse', async ({ page }) => {
     await page.goto('/?demo=true');
-    await page.waitForTimeout(500);
+    await expect(page.locator('[data-planet-chip="true"]').first()).toBeVisible({ timeout: 15000 });
 
     const sectorBar = page.locator('[data-sector-hud-bar="true"]');
     await expect(sectorBar).toBeVisible();
@@ -112,7 +114,7 @@ test.describe('Mejoras Front: Logo Inicio, Sectores en Zoom y Modo Claro/Oscuro'
 
     // Verificar contraste real en chip de planeta en modo claro (fondo blanco opaco + texto oscuro)
     const planetCard = page.locator('[data-planet-chip="true"] > div').first();
-    await expect(planetCard).toBeVisible();
+    await expect(planetCard).toBeVisible({ timeout: 15000 });
     const planetStylesLight = await planetCard.evaluate((el) => {
       const cardCs = getComputedStyle(el);
       const titleEl = el.querySelector('.font-bold') || el;
@@ -172,5 +174,77 @@ test.describe('Mejoras Front: Logo Inicio, Sectores en Zoom y Modo Claro/Oscuro'
     expect(planetBgDark.a).toBeGreaterThan(0.85);
     expect(planetBgDark.r).toBeLessThan(60);
     expect(contrastRatio(planetStylesDark.fg, planetStylesDark.bg)).toBeGreaterThan(7);
+  });
+
+  test('4 · Continuidad de proyecto entre Galaxia, Tarjetas, Tabla y Ficha completa (ida y vuelta)', async ({ page }) => {
+    await page.goto('/?demo=true');
+    await page.waitForTimeout(500);
+
+    // 1) Entrar a un planeta en la Galaxia
+    const planetChip = page.locator('[data-planet-chip="true"]').first();
+    await expect(planetChip).toBeVisible({ timeout: 15000 });
+    await planetChip.click();
+    await expect(page.getByText(/NIVEL:/i)).toContainText(/planeta/i);
+
+    const hudCard = page.locator('#planet-hud-card-container');
+    await expect(hudCard).toBeVisible();
+    const tituloProyecto = (await hudCard.locator('h2').innerText()).trim();
+    expect(tituloProyecto.length).toBeGreaterThan(2);
+
+    // 2) Cambiar a Tarjetas -> mantiene el proyecto activo resaltado y con banner
+    await page.getByTitle('Vista Lista').click();
+    const focoBanner = page.locator('[data-proyecto-foco-banner="true"]');
+    await expect(focoBanner).toBeVisible();
+    await expect(focoBanner).toContainText(tituloProyecto);
+    await expect(page.locator('[data-proyecto-activo="true"]')).toHaveCount(1);
+
+    // 3) Cambiar a Tabla -> sigue marcando el mismo proyecto
+    await page.getByTitle('Vista Tabla').click();
+    await expect(focoBanner).toBeVisible();
+    await expect(page.locator('tr[data-proyecto-activo="true"]')).toHaveCount(1);
+
+    // 4) Volver a Galaxia -> regresa directo al planeta de ese mismo proyecto
+    await page.getByTitle('Vista Galaxia 3D').click();
+    await expect(page.getByText(/NIVEL:/i)).toContainText(/planeta/i);
+    await expect(page.locator('#planet-hud-card-container h2')).toContainText(tituloProyecto);
+
+    // 5) Clic en el título/resumen del HUD -> navega directo a la Ficha completa (/proyectos/:id)
+    await page.locator('[data-hud-open-detail="true"]').click();
+    await expect(page).toHaveURL(/\/proyectos\//);
+    await expect(page.locator('h1')).toContainText(tituloProyecto);
+
+    // 6) Viceversa: botón "Ver en Galaxia" desde la Ficha completa -> lleva directo al planeta en Galaxia
+    await page.locator('[data-ver-en-galaxia="true"]').click();
+    await expect(page).toHaveURL(/vista=galaxia/);
+    await expect(page.getByText(/NIVEL:/i)).toContainText(/planeta/i);
+    await expect(page.locator('#planet-hud-card-container h2')).toContainText(tituloProyecto);
+  });
+
+  test('5 · Responsividad en móvil (390x844): sin desborde horizontal, menú móvil y HUD legible', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/?demo=true');
+    await page.waitForTimeout(500);
+
+    // Sin overflow horizontal en vista Galaxia móvil
+    const overflowGalaxia = await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 2
+    );
+    expect(overflowGalaxia).toBe(true);
+
+    // Menú móvil abre y muestra navegación
+    const btnMenu = page.getByRole('button', { name: /Abrir menú de navegación/i });
+    await expect(btnMenu).toBeVisible();
+    await btnMenu.click();
+    await expect(page.getByRole('link', { name: 'Encuesta' })).toBeVisible();
+    await page.getByRole('button', { name: /Cerrar menú/i }).click();
+
+    // Ficha completa en móvil sin desborde horizontal y con botón Ver en Galaxia visible
+    await page.goto('/proyectos/proy-1?demo=true');
+    await page.waitForTimeout(300);
+    await expect(page.locator('[data-ver-en-galaxia="true"]')).toBeVisible();
+    const overflowDetalle = await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 2
+    );
+    expect(overflowDetalle).toBe(true);
   });
 });

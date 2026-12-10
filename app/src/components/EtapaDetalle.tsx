@@ -1,4 +1,5 @@
 import React, { useRef, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   User,
   ShieldAlert,
@@ -9,6 +10,9 @@ import {
   History,
   X,
   ChevronDown,
+  ChevronUp,
+  ChevronRight,
+  FileText,
 } from 'lucide-react';
 import { LaikaIcon } from './LaikaIcon';
 import { useNavigationStore } from './space/navigationStore';
@@ -18,6 +22,7 @@ interface EtapaDetalleProps {
   proyecto: any;
   onClose?: () => void;
   isModal?: boolean;
+  tareaDestacadaId?: string | null;
 }
 
 export const EtapaDetalle: React.FC<EtapaDetalleProps> = ({
@@ -25,13 +30,15 @@ export const EtapaDetalle: React.FC<EtapaDetalleProps> = ({
   proyecto,
   onClose,
   isModal = false,
+  tareaDestacadaId = null,
 }) => {
+  const navigate = useNavigate();
   const [etapaExpandidaId, setEtapaExpandidaId] = useState<string | null>(null);
   const etapaKey = etapa?.id ?? '__default__';
-  const mostrarTodasTareas = etapaExpandidaId === etapaKey;
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const { abrirChatConProyecto } = useNavigationStore();
+  const tareasSectionRef = useRef<HTMLDivElement>(null);
+  const { abrirChatConProyecto, seleccionarProyecto } = useNavigationStore();
 
   useEffect(() => {
     if (containerRef.current) {
@@ -65,7 +72,33 @@ export const EtapaDetalle: React.FC<EtapaDetalleProps> = ({
 
   const totalTareas = tareasOrdenadas.length;
   const pendientesTareas = tareasOrdenadas.filter((t: any) => t.estado !== 'Completada').length;
+  const tareaDestacadaIndex = tareaDestacadaId
+    ? tareasOrdenadas.findIndex((t: any) => String(t.id) === String(tareaDestacadaId))
+    : -1;
+  const mostrarTodasTareas =
+    etapaExpandidaId === etapaKey || (etapaExpandidaId !== `__collapsed__:${etapaKey}` && tareaDestacadaIndex >= 6);
   const tareasVisibles = mostrarTodasTareas ? tareasOrdenadas : tareasOrdenadas.slice(0, 6);
+
+  const abrirFichaProyecto = (tareaId?: string) => {
+    if (!proyecto?.id) return;
+    seleccionarProyecto(proyecto);
+    const params = new URLSearchParams();
+    if (etapa?.id) params.set('etapa', String(etapa.id));
+    if (tareaId) params.set('tarea', String(tareaId));
+    const qs = params.toString();
+    navigate(`/proyectos/${proyecto.id}${qs ? `?${qs}` : ''}`);
+  };
+
+  const toggleMostrarTodasTareas = () => {
+    if (mostrarTodasTareas) {
+      setEtapaExpandidaId(`__collapsed__:${etapaKey}`);
+      setTimeout(() => {
+        tareasSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 40);
+    } else {
+      setEtapaExpandidaId(etapaKey);
+    }
+  };
 
   const eventosDeEtapa = (proyecto.eventos_recientes || []).filter(
     (e: any) => !e.etapa_id || e.etapa_id === etapa.id
@@ -120,9 +153,8 @@ export const EtapaDetalle: React.FC<EtapaDetalleProps> = ({
   return (
     <div
       ref={containerRef}
-      className={`bg-card text-foreground border border-border p-5 rounded-2xl shadow-panel space-y-5 transition-all ${
-        isModal ? '' : 'w-full'
-      }`}
+      className={`bg-card text-foreground border border-border p-5 rounded-2xl shadow-panel space-y-5 transition-all ${isModal ? '' : 'w-full'
+        }`}
     >
       {/* Cabecera de Etapa */}
       <div className="flex items-start justify-between gap-3 pb-3 border-b border-border">
@@ -162,13 +194,12 @@ export const EtapaDetalle: React.FC<EtapaDetalleProps> = ({
 
       {/* Frase Resumen */}
       <div
-        className={`p-3 rounded-xl font-mono text-xs font-semibold flex items-center gap-2.5 border ${
-          isBloqueada
-            ? 'bg-health-red-soft border-health-red/30 text-health-red'
-            : isCompletada
+        className={`p-3 rounded-xl font-mono text-xs font-semibold flex items-center gap-2.5 border ${isBloqueada
+          ? 'bg-health-red-soft border-health-red/30 text-health-red'
+          : isCompletada
             ? 'bg-health-green-soft border-health-green/30 text-health-green'
             : 'bg-surface border-border text-foreground'
-        }`}
+          }`}
       >
         {isBloqueada ? (
           <ShieldAlert className="w-4 h-4 shrink-0" />
@@ -207,11 +238,10 @@ export const EtapaDetalle: React.FC<EtapaDetalleProps> = ({
               return (
                 <div
                   key={b.id || bIdx}
-                  className={`p-3 rounded-xl border text-xs font-mono space-y-1 ${
-                    bCerrado
-                      ? 'bg-surface border-border text-muted-foreground'
-                      : 'bg-health-red-soft border-health-red/40 text-health-red'
-                  }`}
+                  className={`p-3 rounded-xl border text-xs font-mono space-y-1 ${bCerrado
+                    ? 'bg-surface border-border text-muted-foreground'
+                    : 'bg-health-red-soft border-health-red/40 text-health-red'
+                    }`}
                 >
                   <div className="flex items-center justify-between font-bold">
                     <span>{b.motivo || 'QA / Dependencia'}</span>
@@ -231,18 +261,22 @@ export const EtapaDetalle: React.FC<EtapaDetalleProps> = ({
       )}
 
       {/* Tareas de la Etapa */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between text-xs font-mono uppercase tracking-wider font-semibold text-muted-foreground">
-          <div className="flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-terracotta" />
-            <span>
+      <div ref={tareasSectionRef} className="space-y-2">
+        <div className="flex items-center justify-between gap-2 text-xs font-mono uppercase tracking-wider font-semibold text-muted-foreground">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="w-1.5 h-1.5 rounded-full bg-terracotta shrink-0" />
+            <span className="truncate">
               Tareas · {pendientesTareas} pendientes de {totalTareas}
             </span>
           </div>
           {totalTareas > 6 && (
-            <span className="text-[10px] text-muted-foreground font-normal lowercase">
-              {mostrarTodasTareas ? `mostrando ${totalTareas}` : 'mostrando 6'}
-            </span>
+            <button
+              type="button"
+              onClick={toggleMostrarTodasTareas}
+              className="text-[10px] text-terracotta-text hover:underline font-semibold lowercase shrink-0 cursor-pointer"
+            >
+              {mostrarTodasTareas ? 'encoger' : `ver ${totalTareas}`}
+            </button>
           )}
         </div>
 
@@ -260,6 +294,8 @@ export const EtapaDetalle: React.FC<EtapaDetalleProps> = ({
               const isTaskCompletada = t.estado === 'Completada';
               const isTaskBloqueada = t.estado === 'Bloqueada';
               const isTaskEnCurso = t.estado === 'En curso';
+              const isDestacada =
+                tareaDestacadaId !== null && String(t.id) === String(tareaDestacadaId);
 
               const icono = isTaskBloqueada ? (
                 <AlertCircle className="w-4 h-4 text-health-red shrink-0 mt-0.5" />
@@ -274,17 +310,38 @@ export const EtapaDetalle: React.FC<EtapaDetalleProps> = ({
               const chipColor = isTaskBloqueada
                 ? 'bg-health-red-soft text-health-red border-health-red/30'
                 : isTaskEnCurso
-                ? 'bg-terracotta/10 text-terracotta-text border-terracotta/30'
-                : isTaskCompletada
-                ? 'bg-health-green-soft text-health-green border-health-green/30'
-                : 'bg-muted text-muted-foreground border-border';
+                  ? 'bg-terracotta/10 text-terracotta-text border-terracotta/30'
+                  : isTaskCompletada
+                    ? 'bg-health-green-soft text-health-green border-health-green/30'
+                    : 'bg-muted text-muted-foreground border-border';
 
               return (
                 <div
                   key={t.id}
-                  className={`p-2.5 rounded-xl border border-border bg-surface transition-colors flex items-start gap-2.5 text-xs ${
-                    isTaskCompletada ? 'opacity-65' : ''
-                  }`}
+                  data-task-item="true"
+                  role={isModal ? 'button' : undefined}
+                  tabIndex={isModal ? 0 : undefined}
+                  onClick={isModal ? () => abrirFichaProyecto(t.id) : undefined}
+                  onKeyDown={
+                    isModal
+                      ? (e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            abrirFichaProyecto(t.id);
+                          }
+                        }
+                      : undefined
+                  }
+                  title={isModal ? 'Abrir tarea en ficha completa del proyecto' : t.nombre}
+                  className={`p-2.5 rounded-xl border transition-all flex items-start gap-2.5 text-xs ${
+                    isDestacada
+                      ? 'border-terracotta ring-2 ring-terracotta/30 bg-terracotta/10'
+                      : 'border-border bg-surface'
+                  } ${
+                    isModal
+                      ? 'cursor-pointer hover:border-terracotta/60 hover:bg-muted/50 group'
+                      : ''
+                  } ${isTaskCompletada && !isDestacada ? 'opacity-75' : ''}`}
                 >
                   {icono}
                   <div className="min-w-0 flex-1">
@@ -293,13 +350,12 @@ export const EtapaDetalle: React.FC<EtapaDetalleProps> = ({
                         isTaskCompletada
                           ? 'text-muted-foreground line-through decoration-muted-foreground/50'
                           : 'text-foreground'
-                      }`}
-                      title={t.nombre}
+                      } ${isModal ? 'group-hover:text-terracotta-text transition-colors' : ''}`}
                     >
                       {t.nombre}
                     </div>
-                    <div className="flex items-center gap-2 mt-1 font-mono text-[11px] text-muted-foreground">
-                      <span className="truncate max-w-[180px]">
+                    <div className="flex items-center gap-2 mt-1 font-mono text-[11px] text-muted-foreground flex-wrap">
+                      <span className="truncate max-w-[160px]">
                         {t.responsable_nombre || 'Sin asignar'}
                       </span>
                       <span>·</span>
@@ -308,18 +364,31 @@ export const EtapaDetalle: React.FC<EtapaDetalleProps> = ({
                       </span>
                     </div>
                   </div>
+                  {isModal && (
+                    <ChevronRight className="w-4 h-4 text-muted-foreground group-hover:text-terracotta shrink-0 mt-0.5 transition-colors" />
+                  )}
                 </div>
               );
             })}
 
-            {totalTareas > 6 && !mostrarTodasTareas && (
+            {totalTareas > 6 && (
               <button
                 type="button"
-                onClick={() => setEtapaExpandidaId(etapaKey)}
-                className="w-full py-2 px-3 rounded-xl border border-border bg-surface hover:bg-muted text-xs font-mono font-semibold text-foreground flex items-center justify-center gap-1.5 transition-colors"
+                data-toggle-tareas="true"
+                onClick={toggleMostrarTodasTareas}
+                className="w-full py-2 px-3 rounded-xl border border-border bg-surface hover:bg-muted hover:border-terracotta/50 text-xs font-mono font-semibold text-foreground flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
-                <span>Ver todas las tareas ({totalTareas})</span>
-                <ChevronDown className="w-3.5 h-3.5 text-terracotta" />
+                {mostrarTodasTareas ? (
+                  <>
+                    <span>Mostrar menos tareas (ver 6 de {totalTareas})</span>
+                    <ChevronUp className="w-3.5 h-3.5 text-terracotta" />
+                  </>
+                ) : (
+                  <>
+                    <span>Ver todas las tareas ({totalTareas})</span>
+                    <ChevronDown className="w-3.5 h-3.5 text-terracotta" />
+                  </>
+                )}
               </button>
             )}
           </div>
@@ -347,11 +416,22 @@ export const EtapaDetalle: React.FC<EtapaDetalleProps> = ({
         </div>
       )}
 
-      {/* Botón Consultar a LAIKA sobre esta etapa */}
-      <div className="pt-2 border-t border-border">
+      {/* Acciones: Ver ficha completa del proyecto + Consultar a LAIKA */}
+      <div className="pt-2 border-t border-border space-y-2">
+        {isModal && (
+          <button
+            type="button"
+            onClick={() => abrirFichaProyecto()}
+            className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-terracotta hover:opacity-90 text-white font-sans text-xs font-semibold transition-all shadow-cta cursor-pointer"
+          >
+            <FileText className="w-4 h-4" />
+            <span>Ver ficha completa del proyecto</span>
+          </button>
+        )}
         <button
+          type="button"
           onClick={() => abrirChatConProyecto(proyecto.id)}
-          className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-surface hover:bg-muted border border-border text-foreground font-sans text-xs font-semibold transition-colors"
+          className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-surface hover:bg-muted border border-border text-foreground font-sans text-xs font-semibold transition-colors cursor-pointer"
         >
           <LaikaIcon className="w-4 h-4 text-terracotta" />
           <span>Consultar a LAIKA sobre esta etapa</span>
