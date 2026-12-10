@@ -1,8 +1,12 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
+  ChevronLeft,
+  ChevronRight,
   FolderPlus,
   Info,
+  Layers,
   Pencil,
   Plus,
   Search,
@@ -71,6 +75,7 @@ interface AdminUsuariosPanelProps {
 }
 
 const CORPORATE_EMAIL_RE = /^[^@\s]+@prontopaga\.com$/i;
+const MAX_CHIPS_VISIBLES = 2;
 
 const ROLES_OPCIONES: Array<{ value: RolUsuarioAdmin; label: string; resumen: string }> = [
   { value: 'Admin', label: 'Admin', resumen: 'Acceso total + panel de administración' },
@@ -100,6 +105,85 @@ const ORDEN_ROL: Record<RolUsuarioAdmin, number> = {
   Ejecutor: 5,
 };
 
+interface FloatingPickerProps {
+  anchorEl: HTMLElement | null;
+  onClose: () => void;
+  width?: number;
+  children: React.ReactNode;
+}
+
+const FloatingPickerPopover: React.FC<FloatingPickerProps> = ({
+  anchorEl,
+  onClose,
+  width = 290,
+  children,
+}) => {
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
+
+  useEffect(() => {
+    if (!anchorEl) return;
+
+    const recalcular = () => {
+      const rect = anchorEl.getBoundingClientRect();
+      const estimatedHeight = 290;
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const openUpward = spaceBelow < estimatedHeight && rect.top > estimatedHeight;
+      const top = openUpward
+        ? Math.max(12, rect.top - estimatedHeight - 6)
+        : Math.min(window.innerHeight - 120, rect.bottom + 6);
+      const left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12));
+      setCoords({ top, left });
+    };
+
+    recalcular();
+
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    const handleMouseDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        popoverRef.current &&
+        !popoverRef.current.contains(target) &&
+        !anchorEl.contains(target)
+      ) {
+        onClose();
+      }
+    };
+
+    window.addEventListener('resize', recalcular);
+    window.addEventListener('scroll', recalcular, true);
+    document.addEventListener('keydown', handleKey);
+    document.addEventListener('mousedown', handleMouseDown);
+    return () => {
+      window.removeEventListener('resize', recalcular);
+      window.removeEventListener('scroll', recalcular, true);
+      document.removeEventListener('keydown', handleKey);
+      document.removeEventListener('mousedown', handleMouseDown);
+    };
+  }, [anchorEl, onClose, width]);
+
+  if (!anchorEl || !coords || typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div
+      ref={popoverRef}
+      style={{
+        position: 'fixed',
+        top: coords.top,
+        left: coords.left,
+        width,
+        zIndex: 90,
+      }}
+      className="bg-card border border-border-strong rounded-2xl shadow-panel p-3 space-y-2.5 text-xs font-sans text-foreground animate-in fade-in zoom-in-95 duration-100"
+    >
+      {children}
+    </div>,
+    document.body
+  );
+};
+
 export const AdminUsuariosPanel: React.FC<AdminUsuariosPanelProps> = ({
   usuarios,
   areas,
@@ -127,20 +211,35 @@ export const AdminUsuariosPanel: React.FC<AdminUsuariosPanelProps> = ({
   const [activoInput, setActivoInput] = useState(true);
   const [errorForm, setErrorForm] = useState<string | null>(null);
 
-  // Filtros de la tabla
+  // Filtros y paginación de la tabla
   const [busqueda, setBusqueda] = useState('');
   const [filtroRol, setFiltroRol] = useState<'todos' | RolUsuarioAdmin>('todos');
+  const [filtroAreaId, setFiltroAreaId] = useState<string>('todas');
   const [filtroEstado, setFiltroEstado] = useState<'todos' | 'activos' | 'inactivos'>('todos');
+  const [porPagina, setPorPagina] = useState<number>(10);
+  const [paginaState, setPaginaState] = useState<number>(1);
 
-  // Selector de proyectos por fila y confirmación de eliminación
-  const [proyectoPickerEmail, setProyectoPickerEmail] = useState<string | null>(null);
-  const [busquedaProyecto, setBusquedaProyecto] = useState('');
+  // Popover flotante de Áreas o Proyectos (solo uno abierto a la vez)
+  const [pickerActivo, setPickerActivo] = useState<{
+    tipo: 'areas' | 'proyectos';
+    email: string;
+    anchorEl: HTMLElement;
+  } | null>(null);
+  const [busquedaPicker, setBusquedaPicker] = useState('');
+
+  // Confirmación inline de eliminación
   const [confirmandoEliminarEmail, setConfirmandoEliminarEmail] = useState<string | null>(null);
 
   const areasActivas = useMemo(
-    () => areas.filter((a) => a.activa !== false),
+    () => areas.filter((a) => a.activa !== false).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
     [areas]
   );
+
+  const areasById = useMemo(() => {
+    const map = new Map<string, AreaAdminOption>();
+    for (const a of areas) map.set(a.id, a);
+    return map;
+  }, [areas]);
 
   const proyectosById = useMemo(() => {
     const map = new Map<string, ProyectoAdminOption>();
@@ -164,6 +263,7 @@ export const AdminUsuariosPanel: React.FC<AdminUsuariosPanelProps> = ({
         if (filtroRol !== 'todos' && u.rol !== filtroRol) return false;
         if (filtroEstado === 'activos' && !u.activo) return false;
         if (filtroEstado === 'inactivos' && u.activo) return false;
+        if (filtroAreaId !== 'todas' && !u.areas.includes(filtroAreaId)) return false;
         if (!q) return true;
         return (
           (u.nombre || '').toLowerCase().includes(q) ||
@@ -177,7 +277,40 @@ export const AdminUsuariosPanel: React.FC<AdminUsuariosPanelProps> = ({
         if (diffRol !== 0) return diffRol;
         return (a.nombre || a.email).localeCompare(b.nombre || b.email, 'es');
       });
-  }, [usuarios, busqueda, filtroRol, filtroEstado]);
+  }, [usuarios, busqueda, filtroRol, filtroAreaId, filtroEstado]);
+
+  // Paginación derivada (nunca fuera de rango)
+  const totalPaginas = Math.max(1, Math.ceil(usuariosFiltrados.length / porPagina));
+  const paginaActual = Math.min(Math.max(1, paginaState), totalPaginas);
+  const indiceInicio = (paginaActual - 1) * porPagina;
+  const indiceFin = Math.min(indiceInicio + porPagina, usuariosFiltrados.length);
+  const usuariosPaginados = usuariosFiltrados.slice(indiceInicio, indiceFin);
+
+  const paginasVisibles = useMemo(() => {
+    const pages: number[] = [];
+    const start = Math.max(1, paginaActual - 2);
+    const end = Math.min(totalPaginas, paginaActual + 2);
+    for (let i = start; i <= end; i += 1) pages.push(i);
+    return pages;
+  }, [paginaActual, totalPaginas]);
+
+  const cerrarPicker = () => {
+    setPickerActivo(null);
+    setBusquedaPicker('');
+  };
+
+  const abrirPicker = (
+    tipo: 'areas' | 'proyectos',
+    email: string,
+    anchorEl: HTMLElement
+  ) => {
+    if (pickerActivo && pickerActivo.tipo === tipo && pickerActivo.email === email) {
+      cerrarPicker();
+      return;
+    }
+    setBusquedaPicker('');
+    setPickerActivo({ tipo, email, anchorEl });
+  };
 
   const limpiarFormulario = () => {
     setEditandoEmail(null);
@@ -235,6 +368,38 @@ export const AdminUsuariosPanel: React.FC<AdminUsuariosPanelProps> = ({
   };
 
   const esEdicionPropia = Boolean(editandoEmail && editandoEmail.toLowerCase() === emailActualNorm);
+  const usuarioEnPicker = pickerActivo
+    ? usuarios.find((u) => u.email === pickerActivo.email) || null
+    : null;
+
+  const areasFiltradasPicker = useMemo(() => {
+    if (!pickerActivo || pickerActivo.tipo !== 'areas' || !usuarioEnPicker) return [];
+    const q = busquedaPicker.trim().toLowerCase();
+    return areasActivas
+      .filter((a) => !q || a.nombre.toLowerCase().includes(q) || a.codigo.toLowerCase().includes(q))
+      .sort((a, b) => {
+        const aSel = usuarioEnPicker.areas.includes(a.id);
+        const bSel = usuarioEnPicker.areas.includes(b.id);
+        if (aSel !== bSel) return aSel ? -1 : 1;
+        return a.nombre.localeCompare(b.nombre, 'es');
+      });
+  }, [pickerActivo, usuarioEnPicker, areasActivas, busquedaPicker]);
+
+  const proyectosFiltradosPicker = useMemo(() => {
+    if (!pickerActivo || pickerActivo.tipo !== 'proyectos' || !usuarioEnPicker) return [];
+    const q = busquedaPicker.trim().toLowerCase();
+    return proyectos
+      .filter((p) => !usuarioEnPicker.proyectos.includes(p.id))
+      .filter((p) => {
+        if (!q) return true;
+        return (
+          p.nombre.toLowerCase().includes(q) ||
+          (p.codigo_visible || '').toLowerCase().includes(q) ||
+          (p.area_nombre || '').toLowerCase().includes(q)
+        );
+      })
+      .slice(0, 20);
+  }, [pickerActivo, usuarioEnPicker, proyectos, busquedaPicker]);
 
   return (
     <div className="space-y-6" data-admin-usuarios-panel="true">
@@ -437,16 +602,17 @@ export const AdminUsuariosPanel: React.FC<AdminUsuariosPanelProps> = ({
         </div>
       </form>
 
-      {/* Directorio de usuarios con filtros */}
+      {/* Directorio de usuarios con filtros y paginación */}
       <div className="bg-card border border-border rounded-2xl shadow-sm overflow-hidden">
-        <div className="p-4 border-b border-border flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="p-4 border-b border-border flex flex-col xl:flex-row xl:items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-bold text-foreground uppercase tracking-wider">
               Directorio de Usuarios ({usuariosFiltrados.length}
               {usuariosFiltrados.length !== usuarios.length ? ` de ${usuarios.length}` : ''})
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Cambia roles al instante, asigna áreas o proyectos puntuales y controla el acceso.
+              Cambia roles al instante, asigna áreas o proyectos desde sus selectores y controla el
+              acceso.
             </p>
           </div>
 
@@ -456,7 +622,10 @@ export const AdminUsuariosPanel: React.FC<AdminUsuariosPanelProps> = ({
               <input
                 type="text"
                 value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
+                onChange={(e) => {
+                  setBusqueda(e.target.value);
+                  setPaginaState(1);
+                }}
                 placeholder="Buscar nombre o correo..."
                 data-admin-usuarios-buscar="true"
                 className="w-full pl-8 pr-3 py-1.5 bg-background border border-border rounded-lg text-xs text-foreground focus:outline-none focus:border-terracotta"
@@ -465,7 +634,10 @@ export const AdminUsuariosPanel: React.FC<AdminUsuariosPanelProps> = ({
 
             <select
               value={filtroRol}
-              onChange={(e) => setFiltroRol(e.target.value as 'todos' | RolUsuarioAdmin)}
+              onChange={(e) => {
+                setFiltroRol(e.target.value as 'todos' | RolUsuarioAdmin);
+                setPaginaState(1);
+              }}
               aria-label="Filtrar usuarios por rol"
               data-admin-usuarios-filtro-rol="true"
               className="px-2.5 py-1.5 bg-background border border-border rounded-lg text-xs text-foreground focus:outline-none focus:border-terracotta"
@@ -481,10 +653,31 @@ export const AdminUsuariosPanel: React.FC<AdminUsuariosPanelProps> = ({
             </select>
 
             <select
+              value={filtroAreaId}
+              onChange={(e) => {
+                setFiltroAreaId(e.target.value);
+                setPaginaState(1);
+              }}
+              aria-label="Filtrar usuarios por área"
+              data-admin-usuarios-filtro-area="true"
+              className="px-2.5 py-1.5 bg-background border border-border rounded-lg text-xs text-foreground focus:outline-none focus:border-terracotta max-w-[180px]"
+            >
+              <option value="todas" className="bg-card text-foreground">
+                Todas las áreas
+              </option>
+              {areasActivas.map((a) => (
+                <option key={a.id} value={a.id} className="bg-card text-foreground">
+                  {a.nombre}
+                </option>
+              ))}
+            </select>
+
+            <select
               value={filtroEstado}
-              onChange={(e) =>
-                setFiltroEstado(e.target.value as 'todos' | 'activos' | 'inactivos')
-              }
+              onChange={(e) => {
+                setFiltroEstado(e.target.value as 'todos' | 'activos' | 'inactivos');
+                setPaginaState(1);
+              }}
               aria-label="Filtrar usuarios por estado"
               data-admin-usuarios-filtro-estado="true"
               className="px-2.5 py-1.5 bg-background border border-border rounded-lg text-xs text-foreground focus:outline-none focus:border-terracotta"
@@ -515,38 +708,41 @@ export const AdminUsuariosPanel: React.FC<AdminUsuariosPanelProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {usuariosFiltrados.map((u) => {
+              {usuariosPaginados.map((u) => {
                 const esPropio = u.email.toLowerCase() === emailActualNorm;
                 const ocupado = ocupadoEmail === u.email;
-                const pickerAbierto = proyectoPickerEmail === u.email;
                 const confirmandoEliminar = confirmandoEliminarEmail === u.email;
                 const veTodo = u.rol === 'Admin' || u.rol === 'Gerencia';
 
-                const proyectosDisponibles = pickerAbierto
-                  ? proyectos
-                      .filter((p) => !u.proyectos.includes(p.id))
-                      .filter((p) => {
-                        const q = busquedaProyecto.trim().toLowerCase();
-                        if (!q) return true;
-                        return (
-                          p.nombre.toLowerCase().includes(q) ||
-                          (p.codigo_visible || '').toLowerCase().includes(q) ||
-                          (p.area_nombre || '').toLowerCase().includes(q)
-                        );
-                      })
-                      .slice(0, 12)
-                  : [];
+                const areasDelUsuario = u.areas
+                  .map((id) => areasById.get(id))
+                  .filter((a): a is AreaAdminOption => Boolean(a));
+                const areasVisibles = areasDelUsuario.slice(0, MAX_CHIPS_VISIBLES);
+                const areasRestantes = Math.max(0, areasDelUsuario.length - MAX_CHIPS_VISIBLES);
+
+                const proyectosDelUsuario = u.proyectos
+                  .map((pid) => ({ id: pid, proy: proyectosById.get(pid) }));
+                const proyectosVisibles = proyectosDelUsuario.slice(0, MAX_CHIPS_VISIBLES);
+                const proyectosRestantes = Math.max(
+                  0,
+                  proyectosDelUsuario.length - MAX_CHIPS_VISIBLES
+                );
+
+                const pickerAreasAbierto =
+                  pickerActivo?.tipo === 'areas' && pickerActivo.email === u.email;
+                const pickerProyectosAbierto =
+                  pickerActivo?.tipo === 'proyectos' && pickerActivo.email === u.email;
 
                 return (
                   <tr
                     key={u.email}
                     data-usuario-row={u.email}
-                    className={`hover:bg-surface/60 transition-colors align-top ${
+                    className={`hover:bg-surface/60 transition-colors align-middle ${
                       !u.activo ? 'opacity-65' : ''
                     }`}
                   >
                     {/* Usuario */}
-                    <td className="px-4 py-3 min-w-[200px]">
+                    <td className="px-4 py-3 min-w-[235px]">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="font-semibold text-foreground">
                           {u.nombre || u.email.split('@')[0]}
@@ -558,7 +754,7 @@ export const AdminUsuariosPanel: React.FC<AdminUsuariosPanelProps> = ({
                           </span>
                         )}
                       </div>
-                      <div className="font-mono text-[11px] text-muted-foreground mt-0.5 break-all">
+                      <div className="font-mono text-[11px] text-muted-foreground mt-0.5 truncate max-w-[250px]" title={u.email}>
                         {u.email}
                       </div>
                     </td>
@@ -587,133 +783,119 @@ export const AdminUsuariosPanel: React.FC<AdminUsuariosPanelProps> = ({
                       </select>
                     </td>
 
-                    {/* Áreas asignadas */}
+                    {/* Áreas asignadas: solo chips seleccionados + selector desplegable buscable */}
                     <td className="px-4 py-3 min-w-[230px]">
-                      {veTodo && (
-                        <span className="block text-[10px] font-mono text-muted-foreground mb-1.5">
-                          Acceso global · marca su área de equipo (opcional)
-                        </span>
-                      )}
-                      <div className="flex flex-wrap gap-1 items-center">
-                        {areasActivas.map((a) => {
-                          const asignada = u.areas.includes(a.id);
-                          return (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {areasVisibles.map((a) => (
+                          <span
+                            key={a.id}
+                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-terracotta/15 text-terracotta-text border border-terracotta/30 max-w-[160px]"
+                            title={a.nombre}
+                          >
+                            <span className="truncate">{a.nombre}</span>
                             <button
-                              key={a.id}
                               type="button"
                               disabled={ocupado}
-                              onClick={() => onToggleArea(u.email, a.id, asignada)}
-                              className={`px-2 py-0.5 rounded-full text-[11px] border transition-colors cursor-pointer disabled:opacity-50 ${
-                                asignada
-                                  ? 'bg-terracotta text-white border-terracotta font-semibold'
-                                  : 'bg-surface text-muted-foreground border-border hover:border-terracotta/60 hover:text-foreground'
-                              }`}
-                              title={
-                                asignada
-                                  ? `Quitar área ${a.nombre}`
-                                  : `Asignar área ${a.nombre}`
-                              }
+                              onClick={() => onToggleArea(u.email, a.id, true)}
+                              className="text-terracotta-text/70 hover:text-health-red transition-colors cursor-pointer shrink-0"
+                              aria-label={`Quitar área ${a.nombre} de ${u.email}`}
+                              title={`Quitar ${a.nombre}`}
                             >
-                              {a.nombre}
+                              <X className="w-3 h-3" />
                             </button>
-                          );
-                        })}
-                        {areasActivas.length === 0 && (
-                          <span className="text-[11px] text-muted-foreground italic">
-                            Sin áreas configuradas
+                          </span>
+                        ))}
+
+                        {areasRestantes > 0 && (
+                          <button
+                            type="button"
+                            onClick={(e) => abrirPicker('areas', u.email, e.currentTarget)}
+                            className="px-2 py-0.5 rounded-full text-[11px] font-mono bg-surface border border-border text-muted-foreground hover:text-foreground hover:border-terracotta transition-colors cursor-pointer"
+                            title={areasDelUsuario
+                              .slice(MAX_CHIPS_VISIBLES)
+                              .map((a) => a.nombre)
+                              .join(', ')}
+                          >
+                            +{areasRestantes}
+                          </button>
+                        )}
+
+                        {areasDelUsuario.length === 0 && veTodo && (
+                          <span className="text-[11px] font-mono text-muted-foreground">
+                            Todas
                           </span>
                         )}
+
+                        <button
+                          type="button"
+                          disabled={ocupado}
+                          onClick={(e) => abrirPicker('areas', u.email, e.currentTarget)}
+                          data-btn-gestionar-areas={u.email}
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] border transition-colors cursor-pointer disabled:opacity-50 ${
+                            pickerAreasAbierto
+                              ? 'bg-terracotta text-white border-terracotta font-semibold'
+                              : 'border-dashed border-border-strong text-muted-foreground hover:text-foreground hover:border-terracotta'
+                          }`}
+                        >
+                          <Layers className="w-3 h-3" />
+                          <span>{areasDelUsuario.length > 0 ? 'Áreas' : 'Asignar área'}</span>
+                        </button>
                       </div>
                     </td>
 
-                    {/* Proyectos puntuales (usuario_proyecto) */}
-                    <td className="px-4 py-3 min-w-[230px]">
-                      <div className="space-y-1.5">
-                        <div className="flex flex-wrap gap-1 items-center">
-                          {u.proyectos.map((pid) => {
-                            const proy = proyectosById.get(pid);
-                            return (
-                              <span
-                                key={pid}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-surface border border-border text-foreground max-w-[210px]"
-                                title={proy ? `${proy.nombre} (${proy.area_nombre})` : pid}
-                              >
-                                <span className="truncate">
-                                  {proy?.nombre || pid.slice(0, 8)}
-                                </span>
-                                <button
-                                  type="button"
-                                  disabled={ocupado}
-                                  onClick={() => onQuitarProyecto(u.email, pid)}
-                                  className="text-muted-foreground hover:text-health-red transition-colors cursor-pointer shrink-0"
-                                  aria-label={`Quitar proyecto ${proy?.nombre || pid}`}
-                                  title="Quitar acceso a este proyecto"
-                                >
-                                  <X className="w-3 h-3" />
-                                </button>
-                              </span>
-                            );
-                          })}
+                    {/* Proyectos puntuales: solo chips asignados + selector desplegable buscable */}
+                    <td className="px-4 py-3 min-w-[215px]">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {proyectosVisibles.map(({ id: pid, proy }) => (
+                          <span
+                            key={pid}
+                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] bg-surface border border-border text-foreground max-w-[165px]"
+                            title={proy ? `${proy.nombre} (${proy.area_nombre})` : pid}
+                          >
+                            <span className="truncate">
+                              {proy?.nombre || pid.slice(0, 8)}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={ocupado}
+                              onClick={() => onQuitarProyecto(u.email, pid)}
+                              className="text-muted-foreground hover:text-health-red transition-colors cursor-pointer shrink-0"
+                              aria-label={`Quitar proyecto ${proy?.nombre || pid}`}
+                              title="Quitar acceso a este proyecto"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        ))}
 
+                        {proyectosRestantes > 0 && (
                           <button
                             type="button"
-                            disabled={ocupado}
-                            onClick={() => {
-                              if (pickerAbierto) {
-                                setProyectoPickerEmail(null);
-                                setBusquedaProyecto('');
-                              } else {
-                                setProyectoPickerEmail(u.email);
-                                setBusquedaProyecto('');
-                              }
-                            }}
-                            data-btn-asignar-proyecto={u.email}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] border border-dashed border-border-strong text-muted-foreground hover:text-foreground hover:border-terracotta transition-colors cursor-pointer"
+                            onClick={(e) => abrirPicker('proyectos', u.email, e.currentTarget)}
+                            className="px-2 py-0.5 rounded-full text-[11px] font-mono bg-surface border border-border text-muted-foreground hover:text-foreground hover:border-terracotta transition-colors cursor-pointer"
+                            title={proyectosDelUsuario
+                              .slice(MAX_CHIPS_VISIBLES)
+                              .map((item) => item.proy?.nombre || item.id)
+                              .join(', ')}
                           >
-                            <FolderPlus className="w-3 h-3 text-terracotta" />
-                            <span>{pickerAbierto ? 'Cerrar' : 'Asignar'}</span>
+                            +{proyectosRestantes}
                           </button>
-                        </div>
-
-                        {pickerAbierto && (
-                          <div className="p-2.5 rounded-xl bg-background border border-border-strong shadow-panel space-y-2 max-w-[280px]">
-                            <input
-                              type="text"
-                              autoFocus
-                              value={busquedaProyecto}
-                              onChange={(e) => setBusquedaProyecto(e.target.value)}
-                              placeholder="Buscar proyecto por nombre o código..."
-                              className="w-full px-2.5 py-1 bg-surface border border-border rounded-lg text-[11px] text-foreground focus:outline-none focus:border-terracotta"
-                            />
-                            <div className="max-h-36 overflow-y-auto divide-y divide-border/60">
-                              {proyectosDisponibles.map((p) => (
-                                <button
-                                  key={p.id}
-                                  type="button"
-                                  disabled={ocupado}
-                                  onClick={async () => {
-                                    await onAsignarProyecto(u.email, p.id);
-                                    setBusquedaProyecto('');
-                                  }}
-                                  className="w-full text-left py-1.5 px-1.5 hover:bg-surface rounded text-[11px] transition-colors cursor-pointer"
-                                >
-                                  <div className="font-medium text-foreground truncate">
-                                    {p.nombre}
-                                  </div>
-                                  <div className="font-mono text-[10px] text-muted-foreground truncate">
-                                    {p.area_nombre}
-                                    {p.codigo_visible ? ` · ${p.codigo_visible}` : ''}
-                                  </div>
-                                </button>
-                              ))}
-                              {proyectosDisponibles.length === 0 && (
-                                <p className="text-[11px] text-muted-foreground py-2 text-center">
-                                  No hay más proyectos que coincidan.
-                                </p>
-                              )}
-                            </div>
-                          </div>
                         )}
+
+                        <button
+                          type="button"
+                          disabled={ocupado}
+                          onClick={(e) => abrirPicker('proyectos', u.email, e.currentTarget)}
+                          data-btn-asignar-proyecto={u.email}
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] border transition-colors cursor-pointer disabled:opacity-50 ${
+                            pickerProyectosAbierto
+                              ? 'bg-terracotta text-white border-terracotta font-semibold'
+                              : 'border-dashed border-border-strong text-muted-foreground hover:text-foreground hover:border-terracotta'
+                          }`}
+                        >
+                          <FolderPlus className="w-3 h-3" />
+                          <span>Asignar</span>
+                        </button>
                       </div>
                     </td>
 
@@ -804,7 +986,7 @@ export const AdminUsuariosPanel: React.FC<AdminUsuariosPanelProps> = ({
                 );
               })}
 
-              {usuariosFiltrados.length === 0 && (
+              {usuariosPaginados.length === 0 && (
                 <tr>
                   <td
                     colSpan={6}
@@ -819,7 +1001,255 @@ export const AdminUsuariosPanel: React.FC<AdminUsuariosPanelProps> = ({
             </tbody>
           </table>
         </div>
+
+        {/* Barra de paginación */}
+        {usuariosFiltrados.length > 0 && (
+          <div
+            data-admin-usuarios-paginacion="true"
+            className="px-4 py-3 border-t border-border bg-surface/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+          >
+            <div className="flex items-center gap-3 text-muted-foreground">
+              <span>
+                Mostrando{' '}
+                <strong className="text-foreground font-mono">
+                  {indiceInicio + 1}–{indiceFin}
+                </strong>{' '}
+                de <strong className="text-foreground font-mono">{usuariosFiltrados.length}</strong>{' '}
+                usuarios
+              </span>
+
+              <div className="inline-flex items-center gap-1.5">
+                <span className="hidden sm:inline">Por página:</span>
+                <select
+                  value={porPagina}
+                  onChange={(e) => {
+                    setPorPagina(Number(e.target.value));
+                    setPaginaState(1);
+                  }}
+                  aria-label="Usuarios por página"
+                  data-admin-usuarios-por-pagina="true"
+                  className="px-2 py-1 bg-background border border-border rounded-lg text-xs font-mono text-foreground focus:outline-none focus:border-terracotta cursor-pointer"
+                >
+                  <option value={10} className="bg-card text-foreground">
+                    10
+                  </option>
+                  <option value={20} className="bg-card text-foreground">
+                    20
+                  </option>
+                  <option value={50} className="bg-card text-foreground">
+                    50
+                  </option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={paginaActual <= 1}
+                onClick={() => setPaginaState((p) => Math.max(1, p - 1))}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-card border border-border text-foreground hover:border-terracotta disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                aria-label="Página anterior"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Anterior</span>
+              </button>
+
+              {paginasVisibles.map((num) => (
+                <button
+                  key={num}
+                  type="button"
+                  onClick={() => setPaginaState(num)}
+                  className={`min-w-[28px] h-7 px-2 rounded-lg font-mono text-xs border transition-colors cursor-pointer ${
+                    num === paginaActual
+                      ? 'bg-terracotta text-white border-terracotta font-semibold shadow-sm'
+                      : 'bg-card border-border text-muted-foreground hover:text-foreground hover:border-terracotta'
+                  }`}
+                >
+                  {num}
+                </button>
+              ))}
+
+              <button
+                type="button"
+                disabled={paginaActual >= totalPaginas}
+                onClick={() => setPaginaState((p) => Math.min(totalPaginas, p + 1))}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-card border border-border text-foreground hover:border-terracotta disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                aria-label="Página siguiente"
+              >
+                <span className="hidden sm:inline">Siguiente</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
+
+      {/* Popover flotante (Portal) para Áreas y Proyectos */}
+      <FloatingPickerPopover
+        anchorEl={pickerActivo?.anchorEl ?? null}
+        onClose={cerrarPicker}
+        width={300}
+      >
+        {pickerActivo?.tipo === 'areas' && usuarioEnPicker && (
+          <div data-popover-areas="true" className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-semibold text-foreground truncate">
+                  Áreas de {usuarioEnPicker.nombre || usuarioEnPicker.email}
+                </div>
+                <div className="text-[10px] font-mono text-muted-foreground">
+                  {usuarioEnPicker.areas.length} seleccionada(s) de {areasActivas.length}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={cerrarPicker}
+                className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface cursor-pointer"
+                aria-label="Cerrar selector de áreas"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                autoFocus
+                value={busquedaPicker}
+                onChange={(e) => setBusquedaPicker(e.target.value)}
+                placeholder="Buscar área..."
+                className="w-full pl-8 pr-2.5 py-1.5 bg-background border border-border rounded-lg text-xs text-foreground focus:outline-none focus:border-terracotta"
+              />
+            </div>
+
+            <div className="max-h-52 overflow-y-auto divide-y divide-border/50 pr-0.5">
+              {areasFiltradasPicker.map((a) => {
+                const asignada = usuarioEnPicker.areas.includes(a.id);
+                const ocupado = ocupadoEmail === usuarioEnPicker.email;
+                return (
+                  <button
+                    key={a.id}
+                    type="button"
+                    disabled={ocupado}
+                    onClick={() => onToggleArea(usuarioEnPicker.email, a.id, asignada)}
+                    className={`w-full flex items-center justify-between gap-2 px-2 py-2 rounded-lg text-left text-xs transition-colors cursor-pointer disabled:opacity-50 ${
+                      asignada
+                        ? 'bg-terracotta/10 text-foreground font-medium'
+                        : 'text-muted-foreground hover:bg-surface hover:text-foreground'
+                    }`}
+                  >
+                    <span className="truncate">{a.nombre}</span>
+                    <span
+                      className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 transition-colors ${
+                        asignada
+                          ? 'bg-terracotta border-terracotta text-white'
+                          : 'border-border-strong bg-background'
+                      }`}
+                    >
+                      {asignada && <Check className="w-3 h-3" />}
+                    </span>
+                  </button>
+                );
+              })}
+              {areasFiltradasPicker.length === 0 && (
+                <p className="py-4 text-center text-[11px] text-muted-foreground">
+                  No hay áreas que coincidan.
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {pickerActivo?.tipo === 'proyectos' && usuarioEnPicker && (
+          <div data-popover-proyectos="true" className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-semibold text-foreground truncate">
+                  Asignar proyecto puntual
+                </div>
+                <div className="text-[10px] font-mono text-muted-foreground truncate">
+                  {usuarioEnPicker.email}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={cerrarPicker}
+                className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface cursor-pointer"
+                aria-label="Cerrar selector de proyectos"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {usuarioEnPicker.proyectos.length > 0 && (
+              <div className="flex flex-wrap gap-1 pb-1.5 border-b border-border">
+                {usuarioEnPicker.proyectos.map((pid) => {
+                  const p = proyectosById.get(pid);
+                  return (
+                    <span
+                      key={pid}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] bg-terracotta/15 text-terracotta-text border border-terracotta/30 max-w-[230px]"
+                    >
+                      <span className="truncate">{p?.nombre || pid.slice(0, 8)}</span>
+                      <button
+                        type="button"
+                        onClick={() => onQuitarProyecto(usuarioEnPicker.email, pid)}
+                        className="hover:text-health-red cursor-pointer shrink-0"
+                        aria-label={`Quitar proyecto ${p?.nombre || pid}`}
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                autoFocus
+                value={busquedaPicker}
+                onChange={(e) => setBusquedaPicker(e.target.value)}
+                placeholder="Buscar proyecto por nombre o código..."
+                className="w-full pl-8 pr-2.5 py-1.5 bg-background border border-border rounded-lg text-xs text-foreground focus:outline-none focus:border-terracotta"
+              />
+            </div>
+
+            <div className="max-h-52 overflow-y-auto divide-y divide-border/50 pr-0.5">
+              {proyectosFiltradosPicker.map((p) => {
+                const ocupado = ocupadoEmail === usuarioEnPicker.email;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    disabled={ocupado}
+                    onClick={async () => {
+                      await onAsignarProyecto(usuarioEnPicker.email, p.id);
+                      setBusquedaPicker('');
+                    }}
+                    className="w-full text-left py-2 px-2 hover:bg-surface rounded-lg text-xs transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <div className="font-medium text-foreground truncate">{p.nombre}</div>
+                    <div className="font-mono text-[10px] text-muted-foreground truncate">
+                      {p.area_nombre}
+                      {p.codigo_visible ? ` · ${p.codigo_visible}` : ''}
+                    </div>
+                  </button>
+                );
+              })}
+              {proyectosFiltradosPicker.length === 0 && (
+                <p className="py-4 text-center text-[11px] text-muted-foreground">
+                  No hay más proyectos que coincidan.
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+      </FloatingPickerPopover>
     </div>
   );
 };

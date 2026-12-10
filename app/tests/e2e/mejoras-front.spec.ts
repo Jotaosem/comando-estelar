@@ -288,14 +288,15 @@ test.describe('Mejoras Front: Logo Inicio, Sectores en Zoom y Modo Claro/Oscuro'
     expect(bodyText).not.toContain('N3 · Detalle completo');
   });
 
-  test('7 · Administración de Usuarios: formulario @prontopaga.com, validación de dominio y filtros', async ({ page }) => {
+  test('7 · Administración de Usuarios: formulario @prontopaga.com, validación de dominio, selector de áreas y filtros', async ({ page }) => {
     await page.goto('/admin?tab=usuarios&demo=true');
     const panel = page.locator('[data-admin-usuarios-panel="true"]');
     await expect(panel).toBeVisible();
 
-    // Controles de búsqueda y filtros disponibles
+    // Controles de búsqueda y filtros (rol, área y estado) disponibles
     await expect(page.locator('[data-admin-usuarios-buscar="true"]')).toBeVisible();
     await expect(page.locator('[data-admin-usuarios-filtro-rol="true"]')).toBeVisible();
+    await expect(page.locator('[data-admin-usuarios-filtro-area="true"]')).toBeVisible();
     await expect(page.locator('[data-admin-usuarios-filtro-estado="true"]')).toBeVisible();
 
     // Validación estricta de dominio corporativo @prontopaga.com
