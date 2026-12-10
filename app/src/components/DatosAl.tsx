@@ -2,39 +2,24 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { Clock, AlertTriangle } from 'lucide-react';
+import { formatearEtiquetaSync } from '../lib/proyectoFormato';
 
-function esMismoDia(a: Date, b: Date): boolean {
-  return (
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
-  );
-}
+function evaluarDesfaseCritico(ultimaSync: string | null, ahora: Date = new Date()): boolean {
+  if (!ultimaSync) return false;
+  const d = new Date(ultimaSync);
+  if (Number.isNaN(d.getTime())) return false;
+  const diffHrs = (ahora.getTime() - d.getTime()) / (1000 * 60 * 60);
 
-export function formatearDatosAl(dStr: string | null, ahora: Date = new Date()): string {
-  if (!dStr) return '09:00';
-  try {
-    const d = new Date(dStr);
-    if (Number.isNaN(d.getTime())) return '09:00';
+  // El cron oficial corre lun-vie a las 08:00, 13:00 y 18:00.
+  // Evitar falsas alertas de madrugada o fin de semana cuando la última sync de las 18:00 fue correcta.
+  const dia = ahora.getDay(); // 0=Dom, 6=Sab
+  const hora = ahora.getHours();
+  const esHorarioHabil = dia >= 1 && dia <= 5 && hora >= 9 && hora <= 19;
 
-    const hora = d.toLocaleTimeString('es-CL', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    });
-
-    if (esMismoDia(d, ahora)) {
-      return hora;
-    }
-
-    const fecha = d.toLocaleDateString('es-CL', {
-      day: '2-digit',
-      month: '2-digit',
-    });
-    return `${fecha} ${hora}`;
-  } catch {
-    return '09:00';
+  if (esHorarioHabil) {
+    return diffHrs > 6;
   }
+  return diffHrs > 72;
 }
 
 interface DatosAlProps {
@@ -44,16 +29,14 @@ interface DatosAlProps {
 export const DatosAl: React.FC<DatosAlProps> = ({ esAdmin = false }) => {
   const navigate = useNavigate();
   const [ultimaSync, setUltimaSync] = useState<string | null>(null);
-  const [desfaseHoras, setDesfaseHoras] = useState<number>(0);
+  const [esDesfaseCritico, setEsDesfaseCritico] = useState<boolean>(false);
 
   const cargar = useCallback(() => {
     Promise.resolve(supabase.rpc('ultima_sincronizacion'))
       .then(({ data, error }) => {
         if (!error && data) {
           setUltimaSync(data);
-          const diffMs = Date.now() - new Date(data).getTime();
-          const diffHrs = diffMs / (1000 * 60 * 60);
-          setDesfaseHoras(diffHrs);
+          setEsDesfaseCritico(evaluarDesfaseCritico(data));
         }
       })
       .catch(() => {});
@@ -79,7 +62,7 @@ export const DatosAl: React.FC<DatosAlProps> = ({ esAdmin = false }) => {
     };
   }, [cargar]);
 
-  const esDesfaseCritico = desfaseHoras > 6;
+  const etiqueta = formatearEtiquetaSync(ultimaSync);
   const tooltipCompleto = ultimaSync
     ? `Última sincronización: ${new Date(ultimaSync).toLocaleString('es-CL')}${esAdmin ? ' · Clic para ver historial en Fuentes' : ''}`
     : 'Última sincronización registrada';
@@ -91,9 +74,12 @@ export const DatosAl: React.FC<DatosAlProps> = ({ esAdmin = false }) => {
       ) : (
         <Clock className="w-3.5 h-3.5 text-terracotta shrink-0" />
       )}
-      <span>Datos al {formatearDatosAl(ultimaSync)}</span>
+      <span className="font-sans">
+        {etiqueta.prefijo}{' '}
+        <strong className="font-mono font-semibold text-foreground">{etiqueta.tiempo}</strong>
+      </span>
       {esDesfaseCritico && (
-        <span className="text-[10px] text-health-amber font-semibold hidden lg:inline">
+        <span className="text-[11px] font-sans text-health-amber font-semibold hidden lg:inline">
           (&gt;6h sin sync)
         </span>
       )}
@@ -106,7 +92,7 @@ export const DatosAl: React.FC<DatosAlProps> = ({ esAdmin = false }) => {
         type="button"
         onClick={() => navigate('/admin?tab=fuentes')}
         title={tooltipCompleto}
-        className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-card border border-border hover:border-terracotta/60 text-[11px] font-mono text-muted-foreground hover:text-foreground transition-colors select-none cursor-pointer"
+        className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-card border border-border hover:border-terracotta/60 text-xs text-muted-foreground hover:text-foreground transition-colors select-none cursor-pointer"
       >
         {contenido}
       </button>
@@ -116,7 +102,7 @@ export const DatosAl: React.FC<DatosAlProps> = ({ esAdmin = false }) => {
   return (
     <div
       title={tooltipCompleto}
-      className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-card border border-border text-[11px] font-mono text-muted-foreground select-none"
+      className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-card border border-border text-xs text-muted-foreground select-none"
     >
       {contenido}
     </div>

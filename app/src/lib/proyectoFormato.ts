@@ -130,6 +130,47 @@ export function formatearFechaHoraHumana(valor?: string | null, fallback = 'Reci
   });
 }
 
+export interface EtiquetaSync {
+  prefijo: string;
+  tiempo: string;
+  esHoy: boolean;
+}
+
+export function formatearEtiquetaSync(dStr: string | null, ahora: Date = new Date()): EtiquetaSync {
+  if (!dStr) {
+    return { prefijo: 'Sincronizado hoy', tiempo: '09:00', esHoy: true };
+  }
+  try {
+    const d = new Date(dStr);
+    if (Number.isNaN(d.getTime())) {
+      return { prefijo: 'Sincronizado hoy', tiempo: '09:00', esHoy: true };
+    }
+
+    const hora = d.toLocaleTimeString('es-CL', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+
+    const mismoDia =
+      d.getFullYear() === ahora.getFullYear() &&
+      d.getMonth() === ahora.getMonth() &&
+      d.getDate() === ahora.getDate();
+
+    if (mismoDia) {
+      return { prefijo: 'Sincronizado hoy', tiempo: hora, esHoy: true };
+    }
+
+    const fecha = d.toLocaleDateString('es-CL', {
+      day: '2-digit',
+      month: '2-digit',
+    });
+    return { prefijo: 'Datos al', tiempo: `${fecha} ${hora}`, esHoy: false };
+  } catch {
+    return { prefijo: 'Sincronizado hoy', tiempo: '09:00', esHoy: true };
+  }
+}
+
 export function obtenerNumeroEtapaHumano(etapa: { orden?: number | null }, etapas: Array<{ orden?: number | null }>, fallbackIdx = 0): number {
   const tieneCero = etapas.some((e) => Number(e?.orden) === 0);
   if (typeof etapa?.orden === 'number' && !Number.isNaN(etapa.orden)) {
