@@ -5,6 +5,7 @@ import type { ProyectoView } from '../../data/proyectoView';
 import { EarthPlanetMesh } from './EarthPlanetMesh';
 import { useNavigationStore } from './navigationStore';
 import { Z_LAYERS } from '../../constants/zLayers';
+import { obtenerNumeroEtapaHumano, obtenerFuenteProyecto } from '../../lib/proyectoFormato';
 
 interface PlanetProps {
   proyecto: ProyectoView;
@@ -14,6 +15,7 @@ interface PlanetProps {
   projectIndex?: number;
   ocultarChipPorColision?: boolean;
   onOpenStage?: (etapa: any) => void;
+  onOpenDetail?: (p: ProyectoView) => void;
 }
 
 export const Planet: React.FC<PlanetProps> = ({
@@ -24,6 +26,7 @@ export const Planet: React.FC<PlanetProps> = ({
   projectIndex = 0,
   ocultarChipPorColision = false,
   onOpenStage,
+  onOpenDetail,
 }) => {
   const meshRef = useRef<THREE.Group>(null);
   const [hovered, setHovered] = useState(false);
@@ -33,7 +36,12 @@ export const Planet: React.FC<PlanetProps> = ({
   const isAlerta = proyecto.semaforo === 'amarillo';
   const isCerrado = proyecto.cerrado;
   const isCancelado = proyecto.cancelado;
+  const isPausado =
+    proyecto.fase_macro === 'Pausado' ||
+    proyecto.etapa_actual_nombre?.toLowerCase() === 'pausado';
   const isAtenuado = isCerrado || isCancelado;
+  const sinEtapas = !proyecto.etapas || proyecto.etapas.length === 0;
+  const fuente = obtenerFuenteProyecto(proyecto);
 
   // Etapa actual o última si está cerrado
   const etapaActual =
@@ -61,8 +69,12 @@ export const Planet: React.FC<PlanetProps> = ({
 
   const handleClickPlaneta = (e: any) => {
     e.stopPropagation();
-    if (nivel === 'planeta' && onOpenStage && etapaActual) {
-      onOpenStage(etapaActual);
+    if (nivel === 'planeta') {
+      if (onOpenStage && etapaActual && !isPausado && !isCancelado) {
+        onOpenStage(etapaActual);
+      } else if (onOpenDetail) {
+        onOpenDetail(proyecto);
+      }
     } else {
       onSelect(proyecto);
     }
@@ -112,17 +124,58 @@ export const Planet: React.FC<PlanetProps> = ({
         />
       </group>
 
-      {/* Tooltip en nivel planeta al hacer hover sobre el planeta */}
-      {nivel === 'planeta' && hovered && etapaActual && (
+      {/* Tooltip en nivel planeta al hacer hover sobre el planeta (cuando tiene etapas activas) */}
+      {nivel === 'planeta' && hovered && etapaActual && !isPausado && !isCancelado && (
         <Html
           position={[0, planetRadius + 1.2, 0]}
           center
           zIndexRange={Z_LAYERS.LABELS_3D}
           style={{ pointerEvents: 'none', userSelect: 'none' }}
         >
-          <div className="px-3 py-1.5 rounded-full bg-card/95 border border-border text-foreground text-xs font-mono font-medium shadow-panel whitespace-nowrap">
-            Ver etapa actual: {etapaActual.orden} · {etapaActual.nombre}
+          <div className="px-3.5 py-1.5 rounded-full bg-card/95 border border-border text-foreground text-xs font-sans font-semibold shadow-panel whitespace-nowrap">
+            Ver etapa actual: {obtenerNumeroEtapaHumano(etapaActual, proyecto.etapas || [])} · {etapaActual.nombre}
           </div>
+        </Html>
+      )}
+
+      {/* Aviso amigable y clickeable bajo el planeta cuando está Pausado, Cancelado o sin etapas */}
+      {nivel === 'planeta' && (isPausado || isCancelado || sinEtapas) && (
+        <Html
+          position={[0, -(planetRadius + 1.15), 0]}
+          center
+          zIndexRange={Z_LAYERS.LABELS_3D}
+          style={{ pointerEvents: 'auto', userSelect: 'none' }}
+        >
+          <button
+            type="button"
+            data-planet-status-pill="true"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (onOpenDetail) onOpenDetail(proyecto);
+            }}
+            className="px-4 py-2 rounded-full bg-card/95 border border-terracotta/50 hover:border-terracotta text-foreground text-xs font-sans font-semibold shadow-panel whitespace-nowrap transition-all hover:scale-105 cursor-pointer flex items-center gap-2"
+          >
+            <span
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                isPausado
+                  ? 'bg-health-amber'
+                  : isCancelado
+                  ? 'bg-muted-foreground'
+                  : isCerrado
+                  ? 'bg-health-green'
+                  : 'bg-terracotta'
+              }`}
+            />
+            <span>
+              {isPausado
+                ? 'Proyecto en pausa · Clic para ver la ficha completa'
+                : isCancelado
+                ? 'Proyecto cancelado · Clic para ver el historial'
+                : isCerrado
+                ? 'Proyecto finalizado · Clic para ver la ficha completa'
+                : `Aún sin etapas en ${fuente.nombre} · Clic para ver ficha`}
+            </span>
+          </button>
         </Html>
       )}
 

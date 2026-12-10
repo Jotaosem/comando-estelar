@@ -1,8 +1,12 @@
 import React, { useState, useEffect, useMemo, Suspense, lazy, useRef, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ChevronRight,
   ArrowLeft,
+  PauseCircle,
+  Info,
+  CheckCircle2,
+  FileText,
 } from 'lucide-react';
 import type { ProyectoView } from '../../data/proyectoView';
 import { obtenerSectorSystems, calcularPosicionPlaneta, calcularGalaxiaBox, type SectorSystem } from './galaxyData';
@@ -15,6 +19,8 @@ import { useHideLabelsUnderHud } from '../../hooks/useHideLabelsUnderHud';
 import { useProyectoDetalleOperativo } from '../../hooks/useProyectoDetalleOperativo';
 import type { CameraViewportState, PanToRequest } from './Galaxy25DControls';
 import { Z_LAYERS } from '../../constants/zLayers';
+import { LaikaIcon } from '../LaikaIcon';
+import { obtenerFuenteProyecto } from '../../lib/proyectoFormato';
 
 const GalaxyCanvas3D = lazy(() => import('./GalaxyCanvas3D'));
 
@@ -39,7 +45,9 @@ export const SemanticGalaxyDirector: React.FC<SemanticGalaxyDirectorProps> = ({
     resetInicioTrigger,
   } = useNavigationStore();
 
+  const navigate = useNavigate();
   const [, setSearchParams] = useSearchParams();
+  const abrirChatConProyecto = useNavigationStore((s) => s.abrirChatConProyecto);
   const lastResetInicioRef = useRef<number>(resetInicioTrigger);
 
   const limpiarProyectoDeUrl = useCallback(() => {
@@ -317,6 +325,10 @@ export const SemanticGalaxyDirector: React.FC<SemanticGalaxyDirectorProps> = ({
             cameraTargetPos={cameraTargetPos}
             onSelectProyecto={seleccionarProyecto}
             onSelectEtapa={seleccionarEtapa}
+            onOpenProyectoDetalle={(p) => {
+              seleccionarProyecto(p);
+              navigate(`/proyectos/${p.id}`);
+            }}
             reducedMotion={reducedMotion}
             onHoverStage={handleHoverStage}
             hoverStageData={hoverStageData}
@@ -389,6 +401,98 @@ export const SemanticGalaxyDirector: React.FC<SemanticGalaxyDirectorProps> = ({
           </div>
         )}
 
+        {/* Tarjeta amigable a la derecha cuando el planeta está Pausado, Cancelado o sin etapas */}
+        {nivel === 'planeta' &&
+          !isMobile &&
+          selectedProyectoEnriquecido &&
+          (selectedProyectoEnriquecido.fase_macro === 'Pausado' ||
+            selectedProyectoEnriquecido.etapa_actual_nombre?.toLowerCase() === 'pausado' ||
+            selectedProyectoEnriquecido.cancelado ||
+            selectedProyectoEnriquecido.etapas.length === 0) && (() => {
+            const p = selectedProyectoEnriquecido;
+            const esPausa =
+              p.fase_macro === 'Pausado' || p.etapa_actual_nombre?.toLowerCase() === 'pausado';
+            const esCerradoSinEtapas = p.cerrado && p.etapas.length === 0;
+            const fuente = obtenerFuenteProyecto(p);
+            const tituloEstado = esPausa
+              ? 'Proyecto en pausa'
+              : p.cancelado
+              ? 'Proyecto cancelado'
+              : esCerradoSinEtapas
+              ? 'Proyecto finalizado'
+              : 'Sin etapas detalladas aún';
+            const textoGuia = esPausa
+              ? 'Este proyecto está detenido temporalmente, por eso no muestra etapas activas en órbita.'
+              : p.cancelado
+              ? 'Este proyecto fue cancelado y permanece disponible solo como referencia histórica.'
+              : esCerradoSinEtapas
+              ? 'Este proyecto ya concluyó. Puedes revisar su resumen y fechas en la ficha completa.'
+              : `Aún no hay etapas cargadas en ${fuente.nombre} para este proyecto.`;
+
+            return (
+              <div
+                data-planet-friendly-card="true"
+                className="absolute top-12 right-4 w-[min(330px,calc(100vw-396px))] pointer-events-auto animate-in fade-in slide-in-from-right-2"
+              >
+                <div className="bg-card/95 border border-border-strong rounded-3xl p-4 shadow-panel backdrop-blur-2xl space-y-3 font-sans text-foreground">
+                  <div className="flex items-center gap-2.5">
+                    {esPausa ? (
+                      <div className="w-9 h-9 rounded-2xl bg-health-amber-soft border border-health-amber/30 flex items-center justify-center text-health-amber shrink-0">
+                        <PauseCircle className="w-5 h-5" />
+                      </div>
+                    ) : esCerradoSinEtapas ? (
+                      <div className="w-9 h-9 rounded-2xl bg-health-green-soft border border-health-green/30 flex items-center justify-center text-health-green shrink-0">
+                        <CheckCircle2 className="w-5 h-5" />
+                      </div>
+                    ) : (
+                      <div className="w-9 h-9 rounded-2xl bg-surface border border-border flex items-center justify-center text-terracotta shrink-0">
+                        <Info className="w-5 h-5" />
+                      </div>
+                    )}
+                    <div>
+                      <h3 className="font-display font-bold text-base text-foreground leading-tight">
+                        {tituloEstado}
+                      </h3>
+                      <p className="text-xs text-muted-foreground">
+                        Fuente: {fuente.nombre}
+                      </p>
+                    </div>
+                  </div>
+
+                  <p className="text-sm text-muted-foreground leading-relaxed">{textoGuia}</p>
+
+                  {p.descripcion && (
+                    <div className="p-3 rounded-2xl bg-surface border border-border space-y-1">
+                      <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground block">
+                        Contexto registrado
+                      </span>
+                      <p className="text-sm text-foreground leading-relaxed">{p.descripcion}</p>
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/proyectos/${p.id}`)}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-terracotta hover:opacity-90 text-white text-xs font-semibold shadow-cta transition-all cursor-pointer"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>Ver ficha completa</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => abrirChatConProyecto(p.id)}
+                      className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-surface hover:bg-muted border border-border text-foreground text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                      <LaikaIcon className="w-4 h-4 text-terracotta" />
+                      <span>LAIKA</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
         {/* Panel Lateral de 390px (Solo en nivel etapa) con EtapaDetalle unificado */}
         {nivel === 'etapa' && selectedEtapa && selectedProyectoEnriquecido && (
           <div className="pointer-events-auto">
@@ -407,36 +511,40 @@ export const SemanticGalaxyDirector: React.FC<SemanticGalaxyDirectorProps> = ({
       {/* 5. Tooltip en capa DOM proyectado */}
       <StageScreenTooltip data={hoverStageData} />
 
-      {/* Botones de zoom [+] [-] [⟳ Encuadrar] en nivel planeta */}
-      {nivel === 'planeta' && (
+      {/* Botones de zoom [+] [-] [⟳ Encuadrar] en nivel planeta (centrados bajo el planeta, sin superponerse al HUD) */}
+      {nivel === 'planeta' && !isMobile && (
         <div
+          data-planet-zoom-controls="true"
           style={{ zIndex: Z_LAYERS.HUD }}
-          className="absolute bottom-12 left-4 flex items-center gap-1.5 p-1 rounded-full bg-card/90 border border-border backdrop-blur-md shadow-panel text-xs font-mono select-none"
+          className="absolute bottom-12 left-1/2 -translate-x-1/2 flex items-center gap-1.5 p-1 rounded-full bg-card/95 border border-border-strong backdrop-blur-md shadow-panel text-xs font-sans select-none"
         >
           <button
+            type="button"
             onClick={() => setZoomLevel((prev) => Math.min(2.0, prev + 0.2))}
-            className="w-7 h-7 rounded-full bg-surface hover:bg-muted border border-border text-foreground font-bold flex items-center justify-center transition-colors"
+            className="w-7 h-7 rounded-full bg-surface hover:bg-muted border border-border text-foreground font-bold flex items-center justify-center transition-colors cursor-pointer"
             title="Acercar (+)"
             aria-label="Acercar zoom"
           >
             +
           </button>
           <button
+            type="button"
             onClick={() => setZoomLevel((prev) => Math.max(0.65, prev - 0.2))}
-            className="w-7 h-7 rounded-full bg-surface hover:bg-muted border border-border text-foreground font-bold flex items-center justify-center transition-colors"
+            className="w-7 h-7 rounded-full bg-surface hover:bg-muted border border-border text-foreground font-bold flex items-center justify-center transition-colors cursor-pointer"
             title="Alejar (-)"
             aria-label="Alejar zoom"
           >
             −
           </button>
           <button
+            type="button"
             onClick={() => setZoomLevel(1)}
-            className="px-2.5 h-7 rounded-full bg-surface hover:bg-muted border border-border text-foreground flex items-center gap-1 transition-colors"
+            className="px-3 h-7 rounded-full bg-surface hover:bg-muted border border-border text-foreground font-medium flex items-center gap-1 transition-colors cursor-pointer"
             title="Restablecer encuadre"
             aria-label="Restablecer encuadre"
           >
             <span>⟳</span>
-            <span className="hidden sm:inline text-[11px]">Encuadrar</span>
+            <span className="text-xs">Encuadrar</span>
           </button>
         </div>
       )}

@@ -34,9 +34,14 @@ export const PlanetHUDCard: React.FC<PlanetHUDCardProps> = ({ proyecto, isMobile
 
   const isCritico = proyecto.semaforo === 'rojo';
   const isAlerta = proyecto.semaforo === 'amarillo';
+  const isPausado =
+    proyecto.fase_macro === 'Pausado' ||
+    proyecto.etapa_actual_nombre?.toLowerCase() === 'pausado';
 
   const estadoBadge = proyecto.cancelado
     ? { dot: 'bg-muted-foreground', text: 'text-muted-foreground', bg: 'bg-surface border-border', label: 'Cancelado' }
+    : isPausado
+    ? { dot: 'bg-health-amber', text: 'text-health-amber', bg: 'bg-health-amber-soft border-health-amber/40', label: 'Pausado' }
     : isCritico
     ? { dot: 'bg-health-red', text: 'text-health-red', bg: 'bg-health-red-soft border-health-red/40', label: 'Crítico' }
     : isAlerta
@@ -70,7 +75,11 @@ export const PlanetHUDCard: React.FC<PlanetHUDCardProps> = ({ proyecto, isMobile
     >
       <div
         className={`bg-card/95 rounded-3xl p-3.5 sm:p-4 border border-border-strong shadow-panel backdrop-blur-2xl space-y-3 font-sans text-foreground ${
-          isMobile && expandidoMobile ? 'max-h-[62dvh] overflow-y-auto' : ''
+          isMobile
+            ? expandidoMobile
+              ? 'max-h-[62dvh] overflow-y-auto'
+              : ''
+            : 'max-h-[calc(100dvh-205px)] overflow-y-auto'
         }`}
       >
         {/* EN MOBILE: barra superior compacta con toggle expandir/colapsar */}

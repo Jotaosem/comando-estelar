@@ -191,6 +191,23 @@ test.describe('Mejoras Front: Logo Inicio, Sectores en Zoom y Modo Claro/Oscuro'
     const tituloProyecto = (await hudCard.locator('h2').innerText()).trim();
     expect(tituloProyecto.length).toBeGreaterThan(2);
 
+    // Verificar que los controles de zoom NO se montan encima del HUD del planeta
+    const zoomControls = page.locator('[data-planet-zoom-controls="true"]');
+    await expect(zoomControls).toBeVisible();
+    const hudBox = await hudCard.boundingBox();
+    const zoomBox = await zoomControls.boundingBox();
+    expect(hudBox).not.toBeNull();
+    expect(zoomBox).not.toBeNull();
+    if (hudBox && zoomBox) {
+      const overlaps = !(
+        zoomBox.x + zoomBox.width <= hudBox.x ||
+        zoomBox.x >= hudBox.x + hudBox.width ||
+        zoomBox.y + zoomBox.height <= hudBox.y ||
+        zoomBox.y >= hudBox.y + hudBox.height
+      );
+      expect(overlaps).toBe(false);
+    }
+
     // 2) Cambiar a Tarjetas -> mantiene el proyecto activo resaltado y con banner
     await page.getByTitle('Vista Lista').click();
     const focoBanner = page.locator('[data-proyecto-foco-banner="true"]');

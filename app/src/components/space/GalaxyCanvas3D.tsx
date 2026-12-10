@@ -24,6 +24,7 @@ interface GalaxyCanvas3DProps {
   cameraTargetPos: [number, number, number];
   onSelectProyecto: (p: ProyectoView) => void;
   onSelectEtapa: (e: any) => void;
+  onOpenProyectoDetalle?: (p: ProyectoView) => void;
   reducedMotion?: boolean;
   onHoverStage: (data: StageTooltipData | null) => void;
   hoverStageData: StageTooltipData | null;
@@ -47,6 +48,7 @@ const GalaxyCanvas3D: React.FC<GalaxyCanvas3DProps> = ({
   cameraTargetPos,
   onSelectProyecto,
   onSelectEtapa,
+  onOpenProyectoDetalle,
   reducedMotion = false,
   onHoverStage,
   hoverStageData,
@@ -200,6 +202,7 @@ const GalaxyCanvas3D: React.FC<GalaxyCanvas3DProps> = ({
                 projectIndex={projectIndex}
                 ocultarChipPorColision={ocultarChipIds.has(proyecto.id)}
                 onOpenStage={onSelectEtapa}
+                onOpenDetail={onOpenProyectoDetalle}
               />
             </group>
 
