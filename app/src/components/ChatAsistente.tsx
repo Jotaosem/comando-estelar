@@ -55,7 +55,7 @@ function crearMensajeBienvenida(nombreSaludo: string): Mensaje {
   return {
     id: 'msg-inicial',
     autor: 'assistant',
-    texto: `Hola ${nombreSaludo}. Soy LAIKA, tu copiloto IA en Comando Estelar.\nPuedes consultarme sobre el estado de un proyecto, qué bloqueos tiene o cuándo se proyecta su término.\n\nFuente: Notion vía sync`,
+    texto: `Hola ${nombreSaludo}. Soy LAIKA, tu copiloto IA en Comando Estelar.\nPuedes consultarme sobre el estado de un proyecto, qué bloqueos tiene o cuándo se proyecta su término.\n\nFuente: WWP Gestor y Notion vía sync`,
     timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
   };
 }

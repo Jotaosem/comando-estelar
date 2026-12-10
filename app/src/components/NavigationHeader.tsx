@@ -88,16 +88,16 @@ export const NavigationHeader: React.FC<{
               <img src="/wwp-mark.svg" alt="WWP Mark" className="w-6 h-6 sm:w-7 sm:h-7 object-contain" />
             </div>
             <div className="min-w-0">
-              <span className="font-sans font-bold text-sm sm:text-base text-foreground tracking-tight block leading-none truncate group-hover:text-terracotta-text transition-colors">
+              <span className="font-display font-bold text-base sm:text-lg text-foreground tracking-tight block leading-none truncate group-hover:text-terracotta-text transition-colors">
                 Comando Estelar
               </span>
-              <span className="hidden xs:block text-[10px] sm:text-[11px] font-mono text-muted-foreground tracking-normal truncate">
+              <span className="hidden xs:block text-xs font-sans text-muted-foreground tracking-normal truncate mt-0.5">
                 Seguimiento de proyectos
               </span>
             </div>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-2 font-mono text-xs">
+          <nav className="hidden md:flex items-center gap-2 font-sans text-sm">
             <Link
               to="/"
               onClick={handleIrMisiones}

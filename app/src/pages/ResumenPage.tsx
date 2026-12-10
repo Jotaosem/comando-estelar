@@ -664,14 +664,16 @@ export const ResumenPage: React.FC<ResumenPageProps> = ({
                         </div>
 
                         {/* Título de Proyecto */}
-                        <h3 className="text-lg font-bold text-foreground tracking-tight group-hover:text-terracotta-text transition-colors line-clamp-1 mb-1">
+                        <h3 className="font-display text-lg font-bold text-foreground tracking-tight group-hover:text-terracotta-text transition-colors line-clamp-1 mb-1">
                           {p.nombre}
                         </h3>
 
-                        {/* Descripción (máx. 2 líneas) */}
-                        <p className="text-xs text-muted-foreground line-clamp-2 mb-3 leading-relaxed" title={p.descripcion || 'Sin descripción'}>
-                          {p.descripcion || <span className="italic opacity-60">Sin descripción táctica registrada</span>}
-                        </p>
+                        {/* Descripción (solo si existe) */}
+                        {p.descripcion && (
+                          <p className="text-sm text-muted-foreground line-clamp-2 mb-3 leading-relaxed" title={p.descripcion}>
+                            {p.descripcion}
+                          </p>
+                        )}
 
                         {/* Estado y Alertas de Gobierno */}
                         <div className="flex items-center gap-2 mb-3 flex-wrap">
@@ -739,10 +741,10 @@ export const ResumenPage: React.FC<ResumenPageProps> = ({
                           </div>
 
                           <div className="min-w-0 flex-1">
-                            <span className="text-[10px] font-mono text-muted-foreground uppercase block">
-                              Nodo Actual
+                            <span className="text-xs text-muted-foreground block">
+                              Etapa actual
                             </span>
-                            <span className="text-xs font-semibold text-foreground truncate block">
+                            <span className="text-sm font-semibold text-foreground truncate block">
                               {p.etapa_actual_nombre}
                             </span>
                           </div>

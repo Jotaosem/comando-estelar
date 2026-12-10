@@ -247,4 +247,24 @@ test.describe('Mejoras Front: Logo Inicio, Sectores en Zoom y Modo Claro/Oscuro'
     );
     expect(overflowDetalle).toBe(true);
   });
+
+  test('6 · Ficha de proyecto ejecutiva: tipografía Inter, sin jerga técnica ni cajas vacías "Sin dato en Notion"', async ({ page }) => {
+    await page.goto('/proyectos/proy-1?demo=true');
+    await expect(page.locator('h1')).toBeVisible();
+
+    // Tipografía base Inter aplicada en body
+    const bodyFont = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
+    expect(bodyFont.toLowerCase()).toContain('inter');
+
+    // Secciones ejecutivas limpias y sin jerga técnica
+    await expect(page.getByRole('heading', { name: /Avance por etapas/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Historial de cambios/i })).toBeVisible();
+    await expect(page.getByText(/¿Cómo se calculó la fecha estimada\?/i)).toBeVisible();
+
+    const bodyText = await page.locator('body').innerText();
+    expect(bodyText).not.toContain('Sin dato en Notion');
+    expect(bodyText).not.toContain('EVENTO_CAMBIO');
+    expect(bodyText).not.toContain('Panel de Estadísticas Tácticas');
+    expect(bodyText).not.toContain('N3 · Detalle completo');
+  });
 });

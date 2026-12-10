@@ -176,6 +176,19 @@
 }
 
 @layer base {
+  html {
+    font-size: 16px;
+  }
+  @media (min-width: 1920px) {
+    html {
+      font-size: 17px;
+    }
+  }
+  @media (min-width: 2400px) {
+    html {
+      font-size: 18px;
+    }
+  }
   * {
     @apply border-border;
     box-sizing: border-box;
@@ -183,7 +196,7 @@
   body {
     background-color: var(--background);
     color: var(--foreground);
-    font-family: 'Inter Tight', 'Helvetica Neue', Arial, sans-serif;
+    font-family: 'Inter', 'Inter Tight', 'Helvetica Neue', Arial, sans-serif;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
   }

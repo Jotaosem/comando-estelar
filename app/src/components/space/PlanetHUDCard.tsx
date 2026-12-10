@@ -16,29 +16,15 @@ import * as Popover from '@radix-ui/react-popover';
 import { CompartirPopover } from '../CompartirPopover';
 import { useNavigationStore } from './navigationStore';
 import { Z_LAYERS } from '../../constants/zLayers';
+import {
+  obtenerFuenteProyecto,
+  obtenerAreaEjecutora,
+  formatearFechaHumana,
+} from '../../lib/proyectoFormato';
 
 interface PlanetHUDCardProps {
   proyecto: ProyectoView;
   isMobile?: boolean;
-}
-
-// Helper para formatear fecha a dd/mm/aaaa
-function formatearFecha(fStr?: string | null): string {
-  if (!fStr) return '—';
-  if (/^\d{4}-\d{2}-\d{2}$/.test(fStr)) {
-    const [yyyy, mm, dd] = fStr.split('-');
-    return `${dd}/${mm}/${yyyy}`;
-  }
-  return fStr;
-}
-
-function obtenerAreaEjecutora(proyecto: ProyectoView): string {
-  const esGestor =
-    proyecto.nivel_detalle === 'N3' ||
-    Boolean(proyecto.url_origen?.includes('wwp-gestor-proyectos')) ||
-    Boolean(proyecto.codigo?.toUpperCase().startsWith('INN-'));
-  if (esGestor) return 'Innovación';
-  return proyecto.area_nombre || proyecto.area_solicitante || 'Sin asignar';
 }
 
 export const PlanetHUDCard: React.FC<PlanetHUDCardProps> = ({ proyecto, isMobile = false }) => {
@@ -61,12 +47,10 @@ export const PlanetHUDCard: React.FC<PlanetHUDCardProps> = ({ proyecto, isMobile
 
   const areaSolicitante = proyecto.area_nombre || proyecto.area_solicitante || 'Sin clasificar';
   const areaEjecutora = obtenerAreaEjecutora(proyecto);
-  const esGestor =
-    proyecto.nivel_detalle === 'N3' ||
-    Boolean(proyecto.url_origen?.includes('wwp-gestor-proyectos'));
+  const fuente = obtenerFuenteProyecto(proyecto);
 
   const desglose = proyecto.desglose;
-  const fechaDestino = formatearFecha(desglose?.fecha || proyecto.fecha_reproyectada);
+  const fechaDestino = formatearFechaHumana(desglose?.fecha || proyecto.fecha_reproyectada, '—');
   const avanceSeguro = Math.min(100, Math.max(0, proyecto.avance_pct || 0));
 
   const abrirFichaCompleta = () => {
@@ -102,14 +86,14 @@ export const PlanetHUDCard: React.FC<PlanetHUDCardProps> = ({ proyecto, isMobile
         )}
 
         {/* CABECERA RESUMIDA CLICKEABLE -> ABRE FICHA COMPLETA */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2 text-xs">
             <span className="text-terracotta-text uppercase tracking-wider font-bold truncate">
               {areaSolicitante}
             </span>
-            <span className="text-muted-foreground font-semibold shrink-0">
+            <span className="font-mono text-muted-foreground font-medium shrink-0">
               {proyecto.codigo ? `${proyecto.codigo} · ` : ''}
-              <strong className="text-foreground">{avanceSeguro}%</strong>
+              <strong className="text-foreground font-bold">{avanceSeguro}%</strong>
             </span>
           </div>
 
@@ -121,12 +105,12 @@ export const PlanetHUDCard: React.FC<PlanetHUDCardProps> = ({ proyecto, isMobile
             title="Abrir ficha completa del proyecto"
           >
             <div className="flex items-start justify-between gap-2">
-              <h2 className="font-sans font-bold text-sm sm:text-base text-foreground group-hover:text-terracotta-text transition-colors leading-snug line-clamp-2 tracking-tight">
+              <h2 className="font-display font-bold text-base sm:text-lg text-foreground group-hover:text-terracotta-text transition-colors leading-snug line-clamp-2 tracking-tight">
                 {proyecto.nombre}
               </h2>
-              <ArrowUpRight className="w-4 h-4 text-muted-foreground group-hover:text-terracotta shrink-0 mt-0.5 transition-colors" />
+              <ArrowUpRight className="w-4 h-4 text-muted-foreground group-hover:text-terracotta shrink-0 mt-1 transition-colors" />
             </div>
-            <div className="mt-1.5 h-1.5 w-full rounded-full bg-muted overflow-hidden">
+            <div className="mt-2 h-1.5 w-full rounded-full bg-muted overflow-hidden">
               <div
                 className="h-full rounded-full transition-all duration-500"
                 style={{
@@ -137,17 +121,17 @@ export const PlanetHUDCard: React.FC<PlanetHUDCardProps> = ({ proyecto, isMobile
             </div>
           </button>
 
-          {/* Estado + Atraso + Bloqueos en una sola lectura clara */}
+          {/* Estado + Atraso en una sola lectura clara */}
           <div className="flex items-center justify-between gap-2 flex-wrap pt-0.5">
             <span
-              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-mono font-bold ${estadoBadge.bg} ${estadoBadge.text}`}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-xs font-semibold ${estadoBadge.bg} ${estadoBadge.text}`}
             >
               <span className={`w-2 h-2 rounded-full ${estadoBadge.dot}`} />
               <span>{estadoBadge.label}</span>
             </span>
 
             <span
-              className={`font-mono font-bold text-[11px] ${
+              className={`font-mono font-bold text-xs ${
                 (proyecto.atraso_dh ?? 0) > 0
                   ? 'text-health-red'
                   : (proyecto.atraso_dh ?? 0) < 0
@@ -160,7 +144,7 @@ export const PlanetHUDCard: React.FC<PlanetHUDCardProps> = ({ proyecto, isMobile
                   ? `Atraso +${proyecto.atraso_dh} dh`
                   : proyecto.atraso_dh < 0
                   ? `${Math.abs(proyecto.atraso_dh)} dh adelantado`
-                  : 'Al día (0 dh)'
+                  : 'Al día'
                 : 'Sin compromiso'}
             </span>
           </div>
@@ -168,29 +152,33 @@ export const PlanetHUDCard: React.FC<PlanetHUDCardProps> = ({ proyecto, isMobile
 
         {/* CONTENIDO COMPLETO (Desktop siempre visible; Mobile cuando está expandido) */}
         {(!isMobile || expandidoMobile) && (
-          <div className="space-y-2.5 pt-1 border-t border-border">
+          <div className="space-y-3 pt-1.5 border-t border-border">
             {/* Grilla 2x2 de información clave sin redundancia */}
-            <div className="grid grid-cols-2 gap-2 font-mono text-[11px]">
-              <div className="bg-surface p-2 rounded-xl border border-border min-w-0">
-                <span className="text-[9px] text-muted-foreground uppercase block">Etapa actual</span>
-                <span className="font-sans font-semibold text-xs text-foreground truncate block" title={proyecto.etapa_actual_nombre}>
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="bg-surface p-2.5 rounded-xl border border-border min-w-0">
+                <span className="text-[11px] text-muted-foreground block">Etapa actual</span>
+                <span className="font-semibold text-sm text-foreground truncate block mt-0.5" title={proyecto.etapa_actual_nombre}>
                   {proyecto.etapa_actual_nombre || proyecto.fase_macro || '—'}
                 </span>
               </div>
-              <div className="bg-surface p-2 rounded-xl border border-border min-w-0">
-                <span className="text-[9px] text-muted-foreground uppercase block">Ejecuta</span>
-                <span className="font-sans font-semibold text-xs text-foreground truncate flex items-center gap-1">
-                  <Building2 className="w-3 h-3 text-terracotta shrink-0" />
+              <div className="bg-surface p-2.5 rounded-xl border border-border min-w-0">
+                <span className="text-[11px] text-muted-foreground block">Ejecuta</span>
+                <span className="font-semibold text-sm text-foreground truncate flex items-center gap-1 mt-0.5">
+                  <Building2 className="w-3.5 h-3.5 text-terracotta shrink-0" />
                   <span className="truncate">{areaEjecutora}</span>
                 </span>
               </div>
-              <div className="bg-surface p-2 rounded-xl border border-border">
-                <span className="text-[9px] text-muted-foreground uppercase block">Fecha estimada</span>
-                <strong className="text-foreground text-xs">{formatearFecha(proyecto.fecha_reproyectada)}</strong>
+              <div className="bg-surface p-2.5 rounded-xl border border-border">
+                <span className="text-[11px] text-muted-foreground block">Fecha estimada</span>
+                <strong className="font-mono text-foreground text-sm block mt-0.5">
+                  {formatearFechaHumana(proyecto.fecha_reproyectada, '—')}
+                </strong>
               </div>
-              <div className="bg-surface p-2 rounded-xl border border-border">
-                <span className="text-[9px] text-muted-foreground uppercase block">Comprometida</span>
-                <strong className="text-foreground text-xs">{formatearFecha(proyecto.fecha_comprometida)}</strong>
+              <div className="bg-surface p-2.5 rounded-xl border border-border">
+                <span className="text-[11px] text-muted-foreground block">Comprometida</span>
+                <strong className="font-mono text-foreground text-sm block mt-0.5">
+                  {formatearFechaHumana(proyecto.fecha_comprometida, '—')}
+                </strong>
               </div>
             </div>
 
@@ -250,7 +238,7 @@ export const PlanetHUDCard: React.FC<PlanetHUDCardProps> = ({ proyecto, isMobile
                     >
                       {desglose && Array.isArray(desglose.etapas) ? (
                         <div className="space-y-1 leading-relaxed">
-                          <div className="text-muted-foreground">Base: {formatearFecha(desglose.base)}</div>
+                          <div className="text-muted-foreground">Base: {formatearFechaHumana(desglose.base, '—')}</div>
                           {desglose.etapas
                             .filter((et: any) => et.dias > 0)
                             .slice(0, 5)
@@ -271,12 +259,12 @@ export const PlanetHUDCard: React.FC<PlanetHUDCardProps> = ({ proyecto, isMobile
                         </div>
                       ) : (
                         <div className="space-y-1 leading-relaxed">
-                          <div className="text-muted-foreground">Regla provisoria (N1)</div>
+                          <div className="text-muted-foreground">Cálculo desde {fuente.nombre}</div>
                           <div className="text-foreground">
-                            Fecha objetivo: <strong>{formatearFecha(proyecto.fecha_comprometida)}</strong>
+                            Fecha objetivo: <strong>{formatearFechaHumana(proyecto.fecha_comprometida, '—')}</strong>
                           </div>
                           {proyecto.motivos_semaforo?.length > 0 && (
-                            <div className="text-[11px] text-muted-foreground pt-1 border-t border-border">
+                            <div className="text-xs text-muted-foreground pt-1 border-t border-border">
                               {proyecto.motivos_semaforo[0]}
                             </div>
                           )}
@@ -327,9 +315,9 @@ export const PlanetHUDCard: React.FC<PlanetHUDCardProps> = ({ proyecto, isMobile
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center justify-center gap-1 py-2 px-2.5 rounded-xl bg-surface hover:bg-muted border border-border text-foreground font-sans text-xs font-semibold transition-colors shrink-0"
-                  title={esGestor ? 'Abrir en WWP Gestor' : 'Abrir en Notion'}
+                  title={fuente.etiquetaLink}
                 >
-                  <span>{esGestor ? 'Gestor' : 'Notion'}</span>
+                  <span>{fuente.etiquetaCorta}</span>
                   <ExternalLink className="w-3 h-3 text-terracotta" />
                 </a>
               )}

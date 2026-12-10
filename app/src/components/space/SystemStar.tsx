@@ -126,11 +126,11 @@ export const SystemStar: React.FC<SystemStarProps> = ({
               className="w-2 h-2 rounded-full shrink-0"
               style={{ backgroundColor: system.color }}
             />
-            <span className="font-sans font-semibold text-[11px] uppercase tracking-wide text-foreground">
+            <span className="font-sans font-semibold text-xs uppercase tracking-wide text-foreground">
               {system.name}
             </span>
             {projectCount > 0 && (
-              <span className="font-mono text-[10px] text-terracotta-text font-bold">
+              <span className="font-mono text-[11px] text-terracotta-text font-bold">
                 · {projectCount}
               </span>
             )}

@@ -183,22 +183,22 @@ export const Planet: React.FC<PlanetProps> = ({
                   </span>
                 </div>
 
-                {/* Nombre (máx. 24 caracteres con "…") y debajo Fase + Chip Semáforo */}
+                {/* Nombre y debajo Fase + Chip Semáforo (tipografía más clara en monitores grandes) */}
                 <div className="flex-1 min-w-0">
                   <div
-                    className="font-sans font-bold text-xs text-foreground truncate tracking-tight"
+                    className="font-sans font-bold text-[13px] text-foreground truncate tracking-tight"
                     title={proyecto.nombre}
                   >
                     {nombreDisplay}
                   </div>
                   <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                    <span className="font-mono text-[10px] text-muted-foreground truncate max-w-[90px]">
+                    <span className="font-sans text-[11px] text-muted-foreground truncate max-w-[100px]">
                       {proyecto.fase_macro}
                     </span>
                     <span
-                      className={`inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full text-[9px] font-mono font-semibold border ${semaforoBadgeClass}`}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-sans font-semibold border ${semaforoBadgeClass}`}
                     >
-                      <span className="w-1 h-1 rounded-full bg-current" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-current" />
                       <span>{proyecto.estado_display}</span>
                     </span>
                   </div>

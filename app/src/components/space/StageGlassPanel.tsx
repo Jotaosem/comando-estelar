@@ -42,6 +42,7 @@ export const StageGlassPanel: React.FC<StageGlassPanelProps> = ({
         <div style={isMobile ? undefined : { paddingBottom: `${Math.min(SAFE_ZONE_FAB, 84)}px` }}>
           <EtapaDetalle
             etapa={etapa}
+            etapaIndex={Math.max(0, (proyecto?.etapas || []).findIndex((e: any) => e.id === etapa?.id))}
             proyecto={proyecto}
             onClose={onClose}
             isModal={true}

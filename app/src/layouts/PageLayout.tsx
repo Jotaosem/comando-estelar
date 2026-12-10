@@ -25,8 +25,8 @@ export const PageLayout: React.FC<PageLayoutProps> = ({
         {children}
       </main>
       <ChatAsistente usuarioActual={usuarioActual} />
-      <footer className="border-t border-border bg-surface/90 backdrop-blur py-4 text-center font-mono text-[11px] text-muted-foreground relative z-10">
-        COMANDO ESTELAR // FUENTE AUDITABLE: NOTION VÍA SYNC // OPERADOR: {usuarioActual.rol} ({usuarioActual.email})
+      <footer className="border-t border-border bg-surface/90 backdrop-blur py-4 text-center text-xs text-muted-foreground relative z-10">
+        Comando Estelar · Fuentes sincronizadas: WWP Gestor y Notion · {usuarioActual.rol} ({usuarioActual.email})
       </footer>
     </div>
   );

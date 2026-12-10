@@ -15,8 +15,8 @@ export default {
     },
     extend: {
       fontFamily: {
-        sans: ['"Inter Tight"', 'Helvetica Neue', 'Arial', 'sans-serif'],
-        display: ['"Inter Tight"', 'Helvetica Neue', 'Arial', 'sans-serif'],
+        sans: ['"Inter"', '"Inter Tight"', 'Helvetica Neue', 'Arial', 'sans-serif'],
+        display: ['"Inter Tight"', '"Inter"', 'Helvetica Neue', 'Arial', 'sans-serif'],
         mono: ['"IBM Plex Mono"', 'ui-monospace', 'monospace'],
       },
       colors: {

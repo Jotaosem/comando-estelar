@@ -12,6 +12,15 @@ import { MisionesErrorBoundary } from '../components/MisionesErrorBoundary';
 import { useNavigationStore } from '../components/space/navigationStore';
 import type { UsuarioPrueba } from '../components/DevUserSelector';
 import {
+  obtenerFuenteProyecto,
+  obtenerAreaEjecutora,
+  formatearFechaHumana,
+  formatearFechaHoraHumana,
+  obtenerNumeroEtapaHumano,
+  formatearEventoHumano,
+  tieneValorReal,
+} from '../lib/proyectoFormato';
+import {
   ArrowLeft,
   ShieldAlert,
   HelpCircle,
@@ -24,6 +33,9 @@ import {
   AlertTriangle,
   Info,
   Orbit,
+  Calendar,
+  User,
+  Layers,
 } from 'lucide-react';
 
 interface DetallePageProps {
@@ -41,7 +53,8 @@ export const DetallePage: React.FC<DetallePageProps> = ({ usuarioActual }) => {
   const proyectos: ProyectoView[] = isDemo
     ? ((proyectosCargados || obtenerProyectosSeed(usuarioActual)) as any[]).map(mapProyecto)
     : (proyectosCargados || []);
-  const proyectoBase: ProyectoView | undefined = proyectos.find((p) => p.id === id) || (isDemo && id === 'proy-1' ? proyectos[0] : undefined);
+  const proyectoBase: ProyectoView | undefined =
+    proyectos.find((p) => p.id === id) || (isDemo && id === 'proy-1' ? proyectos[0] : undefined);
   const { data: detalleOperativo } = useProyectoDetalleOperativo(proyectoBase?.id);
   const proyecto: ProyectoView | undefined = React.useMemo(() => {
     if (!proyectoBase) return undefined;
@@ -89,17 +102,17 @@ export const DetallePage: React.FC<DetallePageProps> = ({ usuarioActual }) => {
       const encontrada = proyecto.etapas.find((e) => e.id === etapaParam);
       if (encontrada) return encontrada;
     }
-    // Por defecto etapa actual (En curso o Bloqueada o primera)
     const actual = proyecto.etapas.find((e) => e.estado === 'En curso' || e.estado === 'Bloqueada');
-    return actual || proyecto.etapas[0];
+    return actual || proyecto.etapas[0] || null;
   }, [proyecto, etapaParam]);
 
   const seleccionarEtapa = (etapa: any) => {
     const isFutura = etapa.estado === 'Pendiente' && etapa.nombre !== proyecto?.etapa_actual_nombre;
-    if (isFutura) return; // No navega etapas futuras
+    if (isFutura) return;
 
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set('etapa', etapa.id);
+    nextParams.delete('tarea');
     setSearchParams(nextParams, { replace: true });
 
     setTimeout(() => {
@@ -107,34 +120,27 @@ export const DetallePage: React.FC<DetallePageProps> = ({ usuarioActual }) => {
     }, 50);
   };
 
-  const renderDatoNotion = (valor?: string | null | number, fallback = 'Sin dato en Notion') => {
-    if (valor !== null && valor !== undefined && String(valor).trim() !== '') {
-      return <span className="text-foreground font-medium">{String(valor)}</span>;
-    }
-    return <span className="text-muted-foreground/60 italic font-mono text-xs">{fallback}</span>;
-  };
-
   if (isLoading) {
     return (
-      <div className="panel p-12 text-center max-w-lg mx-auto border border-border my-16 bg-card rounded-3xl font-mono text-xs shadow-panel">
+      <div className="panel p-12 text-center max-w-lg mx-auto border border-border my-16 bg-card rounded-3xl text-sm shadow-panel">
         <div className="w-4 h-4 rounded-full bg-terracotta animate-pulse mx-auto mb-4" />
-        <h2 className="text-base font-bold text-foreground">Cargando proyecto de Supabase...</h2>
+        <h2 className="text-base font-bold text-foreground">Cargando ficha del proyecto...</h2>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="panel p-12 text-center max-w-lg mx-auto border border-health-red/30 my-16 bg-card rounded-3xl shadow-panel space-y-4">
-        <ShieldAlert className="w-16 h-16 text-health-red mx-auto" />
-        <h2 className="text-xl font-bold text-foreground">Error al consultar Supabase</h2>
-        <p className="text-xs font-mono text-health-red">{(error as any)?.message}</p>
+      <div className="panel p-10 text-center max-w-lg mx-auto border border-health-red/30 my-16 bg-card rounded-3xl shadow-panel space-y-4">
+        <ShieldAlert className="w-14 h-14 text-health-red mx-auto" />
+        <h2 className="text-xl font-bold text-foreground">No fue posible cargar el proyecto</h2>
+        <p className="text-sm text-health-red">{(error as any)?.message}</p>
         <Link
           to="/"
-          className="inline-flex items-center gap-2 text-xs font-mono font-bold px-5 py-2.5 bg-terracotta hover:opacity-90 text-white rounded-xl transition-all shadow-cta"
+          className="inline-flex items-center gap-2 text-sm font-semibold px-5 py-2.5 bg-terracotta hover:opacity-90 text-white rounded-xl transition-all shadow-cta"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Volver a la Galaxia</span>
+          <span>Volver al inicio</span>
         </Link>
       </div>
     );
@@ -142,29 +148,34 @@ export const DetallePage: React.FC<DetallePageProps> = ({ usuarioActual }) => {
 
   if (!proyecto || proyecto.puede_ver_detalle === false) {
     return (
-      <div className="panel p-12 text-center max-w-lg mx-auto border border-health-amber/30 my-16 bg-card rounded-3xl shadow-panel space-y-4">
-        <ShieldAlert className="w-16 h-16 text-health-amber mx-auto" />
+      <div className="panel p-10 text-center max-w-lg mx-auto border border-health-amber/30 my-16 bg-card rounded-3xl shadow-panel space-y-4">
+        <ShieldAlert className="w-14 h-14 text-health-amber mx-auto" />
         <h2 className="text-xl font-bold text-foreground tracking-tight">
           Sin acceso al detalle. Pide acceso al administrador
         </h2>
-        <p className="text-xs font-mono text-muted-foreground leading-relaxed">
-          Tu perfil actual ({usuarioActual?.rol}) no cuenta con credenciales para inspeccionar las fases tácticas, bloqueos o tareas de este proyecto.
+        <p className="text-sm text-muted-foreground leading-relaxed">
+          Tu perfil actual ({usuarioActual?.rol}) no cuenta con permisos para ver el detalle operativo de este proyecto.
         </p>
         <Link
           to="/"
-          className="inline-flex items-center gap-2 text-xs font-mono font-bold px-5 py-2.5 bg-terracotta hover:opacity-90 text-white rounded-xl transition-all shadow-cta"
+          className="inline-flex items-center gap-2 text-sm font-semibold px-5 py-2.5 bg-terracotta hover:opacity-90 text-white rounded-xl transition-all shadow-cta"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Volver a la Galaxia</span>
+          <span>Volver al inicio</span>
         </Link>
       </div>
     );
   }
 
-  // Estilo de semáforo
+  const fuente = obtenerFuenteProyecto(proyecto);
+  const areaEjecutora = obtenerAreaEjecutora(proyecto);
+  const avanceSeguro = Math.min(100, Math.max(0, proyecto.avance_pct || 0));
+  const bloqueosAbiertos = (proyecto.bloqueos || []).filter((b: any) => !b.fecha_cierre);
+
+  // Estilo de estado principal
   let badgeEstadoClass = 'bg-surface border-border text-foreground';
   if (proyecto.cancelado) {
-    badgeEstadoClass = 'bg-muted border-border text-muted-foreground/60';
+    badgeEstadoClass = 'bg-muted border-border text-muted-foreground';
   } else if (proyecto.cerrado) {
     badgeEstadoClass = 'bg-health-green-soft border-health-green/40 text-health-green';
   } else if (proyecto.semaforo === 'rojo') {
@@ -175,248 +186,274 @@ export const DetallePage: React.FC<DetallePageProps> = ({ usuarioActual }) => {
     badgeEstadoClass = 'bg-health-green-soft border-health-green/40 text-health-green';
   }
 
+  // Solo mostrar campos de contexto adicional que realmente tienen información
+  const objetivoTexto = tieneValorReal(proyecto.objetivo)
+    ? proyecto.objetivo
+    : tieneValorReal(proyecto.descripcion)
+    ? proyecto.descripcion
+    : null;
+
+  const camposContextoCortos = [
+    { label: 'Prioridad', value: proyecto.prioridad },
+    { label: 'Impacto', value: proyecto.impacto },
+    { label: 'Alcance', value: proyecto.alcance },
+    { label: 'Salud declarada', value: proyecto.salud_declarada },
+  ].filter((c) => tieneValorReal(c.value));
+
+  const camposContextoLargos = [
+    { label: 'Próximo paso', value: proyecto.proximo_paso, accent: 'text-terracotta-text' },
+    { label: 'Decisiones pendientes', value: proyecto.decisiones_pendientes, accent: 'text-health-amber' },
+    { label: 'Riesgos y bloqueos declarados', value: proyecto.riesgos_texto, accent: 'text-health-red' },
+  ].filter((c) => tieneValorReal(c.value));
+
+  const tieneContextoAdicional =
+    Boolean(objetivoTexto) || camposContextoCortos.length > 0 || camposContextoLargos.length > 0;
+
+  const etapasCompletadasCount = proyecto.etapas.filter((e: any) => e.estado === 'Completada').length;
+  const atrasoTexto =
+    proyecto.atraso_dh !== null
+      ? proyecto.atraso_dh > 0
+        ? `+${proyecto.atraso_dh} días hábiles de atraso`
+        : proyecto.atraso_dh < 0
+        ? `${Math.abs(proyecto.atraso_dh)} días hábiles adelantado`
+        : 'Al día'
+      : 'Sin fecha comprometida';
+
+  const etapaSeleccionadaIdx = etapaSeleccionada
+    ? proyecto.etapas.findIndex((e) => e.id === etapaSeleccionada.id)
+    : -1;
+
   return (
     <MisionesErrorBoundary fallbackTitle="Error al cargar el detalle del proyecto">
       <div className="w-full space-y-6 pb-24 text-foreground font-sans">
-        {/* BARRA SUPERIOR DE NAVEGACIÓN Y BÚSQUEDA GLOBAL */}
+        {/* 1. BARRA SUPERIOR DE NAVEGACIÓN Y BÚSQUEDA */}
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 sm:gap-4 pb-4 border-b border-border">
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <Link
               to={`/?proyecto=${encodeURIComponent(proyecto.id)}`}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface border border-border hover:bg-muted text-xs font-mono text-muted-foreground hover:text-foreground transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-surface border border-border hover:bg-muted text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
+              <ArrowLeft className="w-4 h-4" />
               <span>Volver a misiones</span>
             </Link>
             <button
               type="button"
               data-ver-en-galaxia="true"
               onClick={verEnGalaxia}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-card border border-terracotta/60 hover:border-terracotta text-xs font-mono font-semibold text-terracotta-text hover:bg-terracotta/10 transition-colors cursor-pointer shadow-sm"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-card border border-terracotta/60 hover:border-terracotta text-sm font-semibold text-terracotta-text hover:bg-terracotta/10 transition-colors cursor-pointer shadow-sm"
               title="Ver este proyecto en la vista Galaxia 3D"
             >
-              <Orbit className="w-3.5 h-3.5 text-terracotta" />
+              <Orbit className="w-4 h-4 text-terracotta" />
               <span>Ver en Galaxia</span>
             </button>
-            <div className="font-mono text-xs text-muted-foreground flex items-center gap-2 flex-wrap">
-              <span>
-                Área: <strong className="text-foreground">{proyecto.area_nombre}</strong>
-              </span>
-              <span className="text-border-strong">·</span>
-              <span>
-                Ejecuta:{' '}
-                <strong className="text-foreground">
-                  {proyecto.nivel_detalle === 'N3' ||
-                  proyecto.url_origen?.includes('wwp-gestor-proyectos') ||
-                  proyecto.codigo?.toUpperCase().startsWith('INN-')
-                    ? 'Innovación'
-                    : proyecto.area_nombre}
-                </strong>
-              </span>
-            </div>
           </div>
 
           <div className="w-full lg:w-80">
             <GalaxySearchBar
               proyectos={proyectos}
               onSelectProyecto={(p) => navigate(`/proyectos/${p.id}`)}
-              placeholder="Buscar proyecto…"
+              placeholder="Buscar otro proyecto…"
             />
           </div>
         </div>
 
-        {/* CABECERA PRINCIPAL */}
-        <div className="panel p-4 sm:p-6 bg-card border border-border shadow-panel space-y-4">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="space-y-1.5 max-w-3xl">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className={`px-2.5 py-0.5 rounded-full border text-xs font-mono font-bold uppercase ${badgeEstadoClass}`}>
-                  {proyecto.estado_display}
-                </span>
-                <span className="px-2.5 py-0.5 rounded-full border border-border bg-surface text-xs font-mono font-semibold text-foreground">
-                  Fase: {proyecto.fase_macro}
-                </span>
-                <span className="px-2.5 py-0.5 rounded-full border border-border bg-surface text-xs font-mono font-semibold text-terracotta">
-                  {proyecto.nivel_detalle === 'N3' ? 'N3 · Detalle completo' : 'N1 · Seguimiento general'}
-                </span>
-                {proyecto.codigo && (
-                  <span className="text-xs font-mono text-muted-foreground px-2 py-0.5 rounded bg-surface border border-border">
-                    Código: <strong className="text-foreground">{proyecto.codigo}</strong>
+        {/* 2. CABECERA EJECUTIVA (LECTURA EN 5 SEGUNDOS) */}
+        <section className="panel p-5 sm:p-7 bg-card border border-border shadow-panel space-y-5">
+          {/* Línea de contexto sobria + acción externa */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              <span className={`px-3 py-1 rounded-full border text-xs font-semibold uppercase tracking-wide ${badgeEstadoClass}`}>
+                {proyecto.estado_display}
+              </span>
+              <span className="px-3 py-1 rounded-full border border-border bg-surface text-xs font-semibold text-foreground">
+                {proyecto.etapa_actual_nombre || proyecto.fase_macro}
+              </span>
+              <span className="text-border-strong hidden sm:inline">·</span>
+              <span className="text-sm">
+                Área <strong className="text-foreground font-semibold">{proyecto.area_nombre}</strong>
+              </span>
+              {areaEjecutora !== proyecto.area_nombre && (
+                <>
+                  <span className="text-border-strong">·</span>
+                  <span className="text-sm">
+                    Ejecuta <strong className="text-foreground font-semibold">{areaEjecutora}</strong>
                   </span>
-                )}
-              </div>
-
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-                {proyecto.nombre}
-              </h1>
-
-              {/* Motivos del Semáforo */}
-              {proyecto.motivos_semaforo && proyecto.motivos_semaforo.length > 0 && (
-                <div className="flex items-center gap-1.5 text-xs font-mono text-muted-foreground pt-1" title="¿Por qué este estado?">
-                  <Info className="w-3.5 h-3.5 text-terracotta shrink-0" />
-                  <span>Estado: {proyecto.motivos_semaforo.join(' · ')}</span>
-                </div>
+                </>
+              )}
+              {proyecto.codigo && (
+                <>
+                  <span className="text-border-strong">·</span>
+                  <span className="font-mono text-xs text-muted-foreground">{proyecto.codigo}</span>
+                </>
               )}
             </div>
 
-            {/* Métricas clave cabecera & botón Notion */}
-            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto justify-between sm:justify-end">
-              <div className="flex items-center gap-2 text-xs font-mono">
-                <div className="p-3 bg-surface rounded-xl border border-border text-center min-w-[70px]">
-                  <span className="text-[10px] text-muted-foreground block uppercase">Avance</span>
-                  <span className="text-base font-bold text-foreground">{proyecto.avance_pct}%</span>
-                </div>
-                <div className="p-3 bg-surface rounded-xl border border-border text-center min-w-[70px]">
-                  <span className="text-[10px] text-muted-foreground block uppercase">Atraso</span>
-                  <span
-                    className={`text-base font-bold ${
-                      (proyecto.atraso_dh ?? 0) > 0
-                        ? 'text-health-red'
-                        : proyecto.atraso_dh === null
-                        ? 'text-muted-foreground'
-                        : 'text-health-green'
-                    }`}
-                  >
-                    {proyecto.atraso_display !== '—' ? `${proyecto.atraso_display} dh` : '—'}
-                  </span>
-                </div>
-              </div>
+            {proyecto.url_origen && (
+              <a
+                href={proyecto.url_origen}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-terracotta hover:opacity-90 text-white text-sm font-semibold transition-all shadow-cta shrink-0"
+              >
+                <span>{fuente.etiquetaLink}</span>
+                <ExternalLink className="w-4 h-4" />
+              </a>
+            )}
+          </div>
 
-              {proyecto.url_origen && (
-                <a
-                  href={proyecto.url_origen}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-terracotta hover:opacity-90 text-white font-mono text-xs font-bold transition-all shadow-cta"
-                >
-                  <span>
-                    {proyecto.url_origen.includes('wwp-gestor-proyectos') || proyecto.nivel_detalle === 'N3'
-                      ? 'Abrir en WWP Gestor'
-                      : 'Abrir en Notion'}
-                  </span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              )}
+          {/* Título + Motivo principal */}
+          <div className="space-y-2">
+            <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-foreground leading-tight">
+              {proyecto.nombre}
+            </h1>
+            {proyecto.motivos_semaforo && proyecto.motivos_semaforo.length > 0 && (
+              <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Info className="w-4 h-4 text-terracotta shrink-0" />
+                <span>{proyecto.motivos_semaforo.join(' · ')}</span>
+              </p>
+            )}
+          </div>
+
+          {/* Barra de avance visual */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Progreso general</span>
+              <span className="font-mono font-semibold text-foreground">{avanceSeguro}%</span>
+            </div>
+            <div className="h-2.5 w-full rounded-full bg-muted overflow-hidden">
+              <div
+                className="h-full rounded-full transition-all duration-500"
+                style={{ width: `${avanceSeguro}%`, backgroundColor: 'var(--viz-average)' }}
+              />
             </div>
           </div>
 
-          {/* Alert de Gobierno si hay datos incompletos */}
+          {/* 4 KPIs ejecutivos claros y bien espaciados */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 pt-1">
+            <div className="p-4 rounded-2xl bg-surface border border-border space-y-1">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <Layers className="w-3.5 h-3.5 text-terracotta" />
+                <span>Avance y etapas</span>
+              </div>
+              <div className="font-mono text-2xl font-bold text-foreground">{avanceSeguro}%</div>
+              <div className="text-xs text-muted-foreground">
+                {proyecto.etapas.length > 0
+                  ? `${etapasCompletadasCount} de ${proyecto.etapas.length} etapas completadas`
+                  : `Fase ${proyecto.fase_macro}`}
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-surface border border-border space-y-1">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <Calendar className="w-3.5 h-3.5 text-terracotta" />
+                <span>Fecha estimada</span>
+              </div>
+              <div className="font-mono text-xl font-bold text-foreground">
+                {formatearFechaHumana(proyecto.fecha_estimada || proyecto.fecha_reproyectada)}
+              </div>
+              <div
+                className={`text-xs font-medium ${
+                  (proyecto.atraso_dh ?? 0) > 0
+                    ? 'text-health-red'
+                    : (proyecto.atraso_dh ?? 0) < 0
+                    ? 'text-health-green'
+                    : 'text-muted-foreground'
+                }`}
+              >
+                {atrasoTexto}
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-surface border border-border space-y-1">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <Calendar className="w-3.5 h-3.5 text-muted-foreground" />
+                <span>Fecha comprometida</span>
+              </div>
+              <div className="font-mono text-xl font-bold text-foreground">
+                {formatearFechaHumana(proyecto.fecha_comprometida)}
+              </div>
+              <div className="text-xs text-muted-foreground">
+                Fuente: {fuente.nombre}
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-surface border border-border space-y-1">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <User className="w-3.5 h-3.5 text-terracotta" />
+                <span>Responsable</span>
+              </div>
+              <div className="text-base font-bold text-foreground truncate" title={proyecto.responsable_nombre}>
+                {proyecto.responsable_nombre || 'Sin asignar'}
+              </div>
+              <div className="text-xs text-muted-foreground">
+                Actualizado {formatearFechaHumana(proyecto.ultima_actualizacion, 'recientemente')}
+              </div>
+            </div>
+          </div>
+
+          {/* Alerta de datos incompletos si corresponde */}
           {proyecto.alertas_gobierno && proyecto.alertas_gobierno.length > 0 && (
-            <div className="p-3 rounded-xl bg-health-amber-soft border border-health-amber/30 text-health-amber flex items-center gap-2 text-xs font-mono">
+            <div className="p-3.5 rounded-xl bg-health-amber-soft border border-health-amber/30 text-health-amber flex items-center gap-2.5 text-sm">
               <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>Datos incompletos: {proyecto.alertas_gobierno.join(' · ')}</span>
+              <span>Datos incompletos en {fuente.nombre}: {proyecto.alertas_gobierno.join(' · ')}</span>
             </div>
           )}
+        </section>
 
-          {/* Grilla de Fechas y Responsables */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-border font-mono text-xs">
-            <div>
-              <span className="text-muted-foreground block text-[10px] uppercase">Compromiso</span>
-              {renderDatoNotion(proyecto.fecha_comprometida)}
+        {/* 3. BLOQUEOS ACTIVOS (ARRIBA SI EXISTEN, MÁXIMA VISIBILIDAD) */}
+        {bloqueosAbiertos.length > 0 && (
+          <section className="panel p-5 sm:p-6 bg-health-red-soft/40 border border-health-red/40 shadow-panel space-y-3">
+            <div className="flex items-center gap-2 text-health-red">
+              <ShieldAlert className="w-5 h-5 shrink-0" />
+              <h2 className="text-base sm:text-lg font-bold tracking-tight">
+                Bloqueos activos ({bloqueosAbiertos.length})
+              </h2>
             </div>
-            <div>
-              <span className="text-muted-foreground block text-[10px] uppercase">Estimada</span>
-              {renderDatoNotion(proyecto.fecha_estimada)}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {bloqueosAbiertos.map((b: any, idx: number) => (
+                <div
+                  key={b.id || idx}
+                  className="p-4 rounded-2xl bg-card border border-health-red/30 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-bold text-health-red">{b.motivo || 'Dependencia'}</span>
+                    <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-health-red-soft text-health-red border border-health-red/30">
+                      Destraba: {b.area_destraba || 'Por definir'}
+                    </span>
+                  </div>
+                  {b.descripcion && <p className="text-sm text-foreground leading-relaxed">{b.descripcion}</p>}
+                  <div className="text-xs text-muted-foreground font-mono">
+                    Abierto desde {formatearFechaHumana(b.fecha_apertura, 'sin fecha')} · impacto +5 dh
+                  </div>
+                </div>
+              ))}
             </div>
-            <div>
-              <span className="text-muted-foreground block text-[10px] uppercase">Responsable</span>
-              {renderDatoNotion(proyecto.responsable_nombre)}
-            </div>
-            <div>
-              <span className="text-muted-foreground block text-[10px] uppercase">Última actualización</span>
-              {renderDatoNotion(proyecto.ultima_actualizacion ? new Date(proyecto.ultima_actualizacion).toLocaleDateString('es-CL') : null)}
-            </div>
-          </div>
-        </div>
+          </section>
+        )}
 
-        {/* INFORMACIÓN CANÓNICA DE NOTION (NINGÚN CAMPO SE OCULTA: SI ESTÁ VACÍO MUESTRA "Sin dato en Notion") */}
-        <div className="panel p-6 bg-card border border-border shadow-panel space-y-4">
-          <h2 className="text-sm font-mono font-bold text-foreground uppercase tracking-wider flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-terracotta" />
-            <span>Ficha Estratégica y Táctica (Notion)</span>
-          </h2>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 text-xs font-mono">
-            {/* Objetivo */}
-            <div className="p-3.5 rounded-xl bg-surface border border-border space-y-1 md:col-span-2 lg:col-span-4">
-              <span className="text-[10px] text-muted-foreground uppercase block font-bold">Objetivo</span>
-              <p className="font-sans text-sm leading-relaxed">
-                {renderDatoNotion(proyecto.objetivo || proyecto.descripcion)}
-              </p>
-            </div>
-
-            {/* Prioridad */}
-            <div className="p-3 rounded-xl bg-surface border border-border space-y-1">
-              <span className="text-[10px] text-muted-foreground uppercase block font-bold">Prioridad</span>
-              <div>{renderDatoNotion(proyecto.prioridad)}</div>
-            </div>
-
-            {/* Impacto */}
-            <div className="p-3 rounded-xl bg-surface border border-border space-y-1">
-              <span className="text-[10px] text-muted-foreground uppercase block font-bold">Impacto</span>
-              <div>{renderDatoNotion(proyecto.impacto)}</div>
-            </div>
-
-            {/* Alcance */}
-            <div className="p-3 rounded-xl bg-surface border border-border space-y-1">
-              <span className="text-[10px] text-muted-foreground uppercase block font-bold">Alcance</span>
-              <div>{renderDatoNotion(proyecto.alcance)}</div>
-            </div>
-
-            {/* Salud Declarada */}
-            <div className="p-3 rounded-xl bg-surface border border-border space-y-1">
-              <span className="text-[10px] text-muted-foreground uppercase block font-bold">Salud Declarada</span>
-              <div>{renderDatoNotion(proyecto.salud_declarada)}</div>
-            </div>
-
-            {/* Próximo Paso */}
-            <div className="p-3.5 rounded-xl bg-surface border border-border space-y-1 md:col-span-2">
-              <span className="text-[10px] text-terracotta uppercase block font-bold">Próximo Paso</span>
-              <p className="font-sans text-xs leading-relaxed">
-                {renderDatoNotion(proyecto.proximo_paso)}
-              </p>
-            </div>
-
-            {/* Decisiones Pendientes */}
-            <div className="p-3.5 rounded-xl bg-surface border border-border space-y-1 md:col-span-2">
-              <span className="text-[10px] text-health-amber uppercase block font-bold">Decisiones Pendientes</span>
-              <p className="font-sans text-xs leading-relaxed">
-                {renderDatoNotion(proyecto.decisiones_pendientes)}
-              </p>
-            </div>
-
-            {/* Riesgos y Bloqueos Declarados */}
-            <div className="p-3.5 rounded-xl bg-surface border border-border space-y-1 md:col-span-2 lg:col-span-4">
-              <span className="text-[10px] text-health-red uppercase block font-bold">Riesgos y Bloqueos Declarados</span>
-              <p className="font-sans text-xs leading-relaxed">
-                {renderDatoNotion(proyecto.riesgos_texto)}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* LÍNEA DE ETAPAS EN ORDEN (TIPO SEGUIMIENTO DE ENVÍO) */}
-        <div className="panel p-6 bg-card border border-border shadow-panel space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-bold text-foreground tracking-tight uppercase flex items-center gap-2">
-              <span>Línea de Etapas y Estaciones</span>
-              <span className="text-xs font-mono text-muted-foreground font-normal">
-                (Click para auditar etapa)
-              </span>
+        {/* 4. AVANCE POR ETAPAS (STEPPER LIMPIO CON NUMERACIÓN 1..N) */}
+        <section className="panel p-5 sm:p-6 bg-card border border-border shadow-panel space-y-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-lg sm:text-xl font-bold text-foreground tracking-tight">
+              Avance por etapas
             </h2>
+            <span className="text-xs sm:text-sm text-muted-foreground">
+              Selecciona una etapa para revisar sus fechas y tareas
+            </span>
           </div>
 
           {proyecto.etapas.length === 0 ? (
-            <div className="p-4 rounded-xl bg-surface text-center font-mono text-xs text-muted-foreground/60 italic border border-border">
-              Sin etapas desglosadas en Notion para este proyecto.
+            <div className="p-5 rounded-2xl bg-surface text-center text-sm text-muted-foreground border border-border">
+              Este proyecto no tiene etapas desglosadas en {fuente.nombre}.
             </div>
           ) : (
-            <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
-              {proyecto.etapas.map((etapa) => {
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-2.5">
+              {proyecto.etapas.map((etapa, idx) => {
                 const isSelected = etapaSeleccionada?.id === etapa.id;
                 const isFutura = etapa.estado === 'Pendiente' && etapa.nombre !== proyecto.etapa_actual_nombre;
                 const isCompletada = etapa.estado === 'Completada';
                 const isBloqueada = etapa.estado === 'Bloqueada';
+                const numHumano = obtenerNumeroEtapaHumano(etapa, proyecto.etapas, idx);
 
                 return (
                   <button
@@ -426,149 +463,230 @@ export const DetallePage: React.FC<DetallePageProps> = ({ usuarioActual }) => {
                     disabled={isFutura}
                     title={
                       isFutura
-                        ? `Etapa futura · inicio est. ${etapa.inicio_plan || 'dd/mm'}`
-                        : `${etapa.orden}. ${etapa.nombre} (${etapa.estado})`
+                        ? `Etapa pendiente · inicio estimado ${formatearFechaHumana(etapa.inicio_plan)}`
+                        : `${numHumano}. ${etapa.nombre} (${etapa.estado})`
                     }
-                    className={`flex-1 min-w-[140px] p-3 rounded-xl border text-left transition-all relative ${
+                    className={`p-3.5 rounded-2xl border text-left transition-all flex flex-col justify-between gap-2 ${
                       isFutura
-                        ? 'opacity-40 cursor-not-allowed bg-surface border-border'
+                        ? 'opacity-50 cursor-not-allowed bg-surface border-border'
                         : isSelected
-                        ? 'bg-card border-2 border-terracotta ring-2 ring-terracotta/30 shadow-md'
+                        ? 'bg-card border-2 border-terracotta ring-2 ring-terracotta/25 shadow-sm cursor-pointer'
                         : 'bg-surface hover:bg-muted border-border cursor-pointer'
                     }`}
                   >
-                    <div className="flex items-center justify-between text-[10px] font-mono mb-1">
-                      <span className="text-muted-foreground">0{etapa.orden}</span>
+                    <div className="flex items-center justify-between text-xs font-mono">
+                      <span className="text-muted-foreground font-semibold">Etapa {numHumano}</span>
                       {isFutura ? (
-                        <Lock className="w-3 h-3 text-muted-foreground" />
+                        <Lock className="w-3.5 h-3.5 text-muted-foreground" />
                       ) : isCompletada ? (
-                        <CheckCircle className="w-3 h-3 text-health-green" />
+                        <CheckCircle className="w-4 h-4 text-health-green" />
                       ) : isBloqueada ? (
-                        <ShieldAlert className="w-3 h-3 text-health-red" />
+                        <ShieldAlert className="w-4 h-4 text-health-red" />
                       ) : (
-                        <span className="w-2 h-2 rounded-full bg-terracotta animate-pulse" />
+                        <span className="w-2.5 h-2.5 rounded-full bg-terracotta animate-pulse" />
                       )}
                     </div>
-                    <div className="font-bold text-xs text-foreground truncate">
-                      {etapa.nombre}
-                    </div>
-                    <div className="text-[10px] font-mono text-muted-foreground mt-0.5">
-                      {isFutura ? `Inicio ${etapa.inicio_plan || '—'}` : etapa.estado}
+                    <div>
+                      <div className="font-semibold text-sm text-foreground leading-snug line-clamp-2">
+                        {etapa.nombre}
+                      </div>
+                      <div className="text-xs text-muted-foreground mt-1">
+                        {isFutura ? `Est. ${formatearFechaHumana(etapa.inicio_plan, '—')}` : etapa.estado}
+                      </div>
                     </div>
                   </button>
                 );
               })}
             </div>
           )}
-        </div>
+        </section>
 
-        {/* DETALLE UNIFICADO DE ETAPA SELECCIONADA */}
+        {/* 5. DETALLE Y TAREAS DE LA ETAPA SELECCIONADA */}
         {etapaSeleccionada && (
           <div ref={detallePanelRef}>
             <EtapaDetalle
               etapa={etapaSeleccionada}
+              etapaIndex={etapaSeleccionadaIdx >= 0 ? etapaSeleccionadaIdx : 0}
               proyecto={proyecto}
               tareaDestacadaId={tareaParam}
             />
           </div>
         )}
 
-        {/* HISTORIAL DE CAMBIOS AUDITADOS (EVENTO_CAMBIO) */}
-        <div className="panel p-6 bg-card border border-border shadow-panel space-y-4">
+        {/* 6. CONTEXTO ADICIONAL (SOLO SI HAY DATOS REALES EN LA FUENTE) */}
+        {tieneContextoAdicional && (
+          <section className="panel p-5 sm:p-6 bg-card border border-border shadow-panel space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-lg font-bold text-foreground tracking-tight">
+                Contexto del proyecto
+              </h2>
+              <span className="text-xs text-muted-foreground">Fuente: {fuente.nombre}</span>
+            </div>
+
+            {objetivoTexto && (
+              <div className="p-4 rounded-2xl bg-surface border border-border space-y-1">
+                <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground block">
+                  Objetivo / Descripción
+                </span>
+                <p className="text-sm sm:text-base text-foreground leading-relaxed">{objetivoTexto}</p>
+              </div>
+            )}
+
+            {camposContextoCortos.length > 0 && (
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                {camposContextoCortos.map((campo) => (
+                  <div key={campo.label} className="p-3.5 rounded-2xl bg-surface border border-border space-y-1">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground block">
+                      {campo.label}
+                    </span>
+                    <div className="text-sm font-semibold text-foreground">{String(campo.value)}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {camposContextoLargos.length > 0 && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {camposContextoLargos.map((campo) => (
+                  <div key={campo.label} className="p-4 rounded-2xl bg-surface border border-border space-y-1">
+                    <span className={`text-xs font-semibold uppercase tracking-wide block ${campo.accent}`}>
+                      {campo.label}
+                    </span>
+                    <p className="text-sm text-foreground leading-relaxed">{String(campo.value)}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* 7. CÓMO SE CALCULÓ LA FECHA ESTIMADA (DESPLEGABLE EN LENGUAJE CLARO) */}
+        <section className="panel p-5 bg-card border border-border shadow-panel">
+          <button
+            type="button"
+            onClick={() => setMostrarCalculo(!mostrarCalculo)}
+            className="w-full flex items-center justify-between gap-3 text-left cursor-pointer"
+          >
+            <div className="flex items-center gap-2.5">
+              <HelpCircle className="w-5 h-5 text-terracotta shrink-0" />
+              <span className="font-bold text-base text-foreground">
+                ¿Cómo se calculó la fecha estimada?
+              </span>
+            </div>
+            {mostrarCalculo ? (
+              <ChevronUp className="w-5 h-5 text-muted-foreground shrink-0" />
+            ) : (
+              <ChevronDown className="w-5 h-5 text-muted-foreground shrink-0" />
+            )}
+          </button>
+
+          {mostrarCalculo && (
+            <div className="mt-4 pt-4 border-t border-border text-sm text-muted-foreground space-y-4">
+              <p className="leading-relaxed">
+                Partimos del siguiente día hábil oficial en Chile, sumamos los días hábiles pendientes de cada etapa activa o futura y agregamos 5 días hábiles por cada bloqueo abierto.
+              </p>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-foreground">
+                <div className="p-3.5 rounded-xl bg-surface border border-border">
+                  <span className="text-xs text-muted-foreground block">Fecha base</span>
+                  <strong className="font-mono text-base">{formatearFechaHumana(proyecto.desglose?.base, 'Hoy')}</strong>
+                </div>
+                <div className="p-3.5 rounded-xl bg-surface border border-border">
+                  <span className="text-xs text-muted-foreground block">Días restantes de etapas</span>
+                  <strong className="font-mono text-base">
+                    +{proyecto.desglose?.etapas?.reduce((a: number, e: any) => a + (e.dias || 0), 0) ?? 0} dh
+                  </strong>
+                </div>
+                <div className="p-3.5 rounded-xl bg-surface border border-border">
+                  <span className="text-xs text-muted-foreground block">Impacto por bloqueos</span>
+                  <strong className="font-mono text-base text-health-red">
+                    +{bloqueosAbiertos.length * 5} dh
+                  </strong>
+                </div>
+                <div className="p-3.5 rounded-xl bg-surface border border-border">
+                  <span className="text-xs text-muted-foreground block">Fecha estimada final</span>
+                  <strong className="font-mono text-base text-health-green">
+                    {formatearFechaHumana(proyecto.fecha_estimada || proyecto.fecha_reproyectada)}
+                  </strong>
+                </div>
+              </div>
+
+              {Array.isArray(proyecto.desglose?.etapas) && proyecto.desglose.etapas.length > 0 && (
+                <div className="p-3.5 rounded-xl bg-surface border border-border space-y-1.5">
+                  <span className="text-xs font-semibold text-foreground block">Desglose por etapa</span>
+                  <div className="flex flex-wrap gap-2">
+                    {proyecto.desglose.etapas
+                      .filter((et: any) => (et.dias || 0) > 0)
+                      .map((et: any, i: number) => (
+                        <span
+                          key={i}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-card border border-border text-xs text-foreground"
+                        >
+                          <span>{et.nombre}</span>
+                          <strong className="font-mono text-terracotta-text">+{et.dias} dh</strong>
+                        </span>
+                      ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* 8. HISTORIAL DE CAMBIOS (LEGIBLE, SIN JERGA DE BASE DE DATOS) */}
+        <section className="panel p-5 sm:p-6 bg-card border border-border shadow-panel space-y-4">
           <div className="flex items-center justify-between border-b border-border pb-3">
-            <h2 className="text-base font-bold text-foreground tracking-tight uppercase flex items-center gap-2">
-              <History className="w-4 h-4 text-terracotta" />
-              <span>Historial de Cambios Auditados (evento_cambio)</span>
+            <h2 className="text-lg font-bold text-foreground tracking-tight flex items-center gap-2">
+              <History className="w-5 h-5 text-terracotta" />
+              <span>Historial de cambios</span>
             </h2>
-            <span className="text-xs font-mono text-muted-foreground">
-              {proyecto.historial.length} eventos registrados
+            <span className="text-xs sm:text-sm text-muted-foreground">
+              {proyecto.historial.length}{' '}
+              {proyecto.historial.length === 1 ? 'evento registrado' : 'eventos registrados'}
             </span>
           </div>
 
           {proyecto.historial.length === 0 ? (
-            <div className="p-4 rounded-xl bg-surface text-center font-mono text-xs text-muted-foreground/60 italic border border-border">
-              Sin dato en Notion · Sin eventos recientes registrados
+            <div className="p-4 rounded-xl bg-surface text-center text-sm text-muted-foreground border border-border">
+              Sin cambios recientes registrados desde {fuente.nombre}.
             </div>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               {proyecto.historial.map((ev: any, idx: number) => {
                 const fecha = ev.detectado_en || ev.notion_editado_en || ev.fecha;
-                const fechaFmt = fecha ? new Date(fecha).toLocaleString('es-CL') : 'Reciente';
-                const isRetroceso = ev.tipo === 'retroceso';
+                const fechaFmt = formatearFechaHoraHumana(fecha);
+                const infoEv = formatearEventoHumano(ev, fuente.nombre);
 
                 return (
                   <div
                     key={ev.id || idx}
-                    className={`p-3 rounded-xl border text-xs font-mono flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
-                      isRetroceso
+                    className={`p-3.5 rounded-xl border text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                      infoEv.esRetroceso
                         ? 'bg-health-red-soft border-health-red/40 text-health-red'
                         : 'bg-surface border-border text-foreground'
                     }`}
                   >
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold uppercase text-[10px] px-2 py-0.5 rounded bg-card border border-border">
-                          {ev.tipo || 'actualizado'}
-                        </span>
-                        <span className="text-muted-foreground">Entidad: {ev.entidad || 'proyecto'}</span>
-                        {ev.campo && <span className="text-terracotta">Campo: {ev.campo}</span>}
-                      </div>
-                      <p className="font-sans text-xs text-foreground/90">
-                        {ev.descripcion || (ev.valor_nuevo ? `Cambio a: ${JSON.stringify(ev.valor_nuevo)}` : 'Actualización de datos')}
-                      </p>
+                    <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+                      <span
+                        className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border shrink-0 ${
+                          infoEv.esRetroceso
+                            ? 'bg-card border-health-red/40 text-health-red'
+                            : 'bg-card border-border text-muted-foreground'
+                        }`}
+                      >
+                        {infoEv.etiquetaTipo}
+                      </span>
+                      <p className="text-sm text-foreground leading-snug">{infoEv.texto}</p>
                     </div>
 
-                    <div className="text-[10px] text-muted-foreground shrink-0 sm:text-right">
+                    <span className="font-mono text-xs text-muted-foreground shrink-0 sm:text-right">
                       {fechaFmt}
-                    </div>
+                    </span>
                   </div>
                 );
               })}
             </div>
           )}
-        </div>
-
-        {/* FÓRMULA DE PROYECCIÓN AUDITABLE */}
-        <div className="panel p-4 bg-card border border-border shadow-panel">
-          <button
-            onClick={() => setMostrarCalculo(!mostrarCalculo)}
-            className="w-full flex items-center justify-between text-left"
-          >
-            <div className="flex items-center gap-2.5">
-              <HelpCircle className="w-4 h-4 text-terracotta" />
-              <span className="font-bold text-sm text-foreground">
-                ¿Cómo se calculó la fecha estimada? (Panel de Estadísticas Tácticas)
-              </span>
-            </div>
-            {mostrarCalculo ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-          </button>
-
-          {mostrarCalculo && (
-            <div className="mt-4 pt-3 border-t border-border font-mono text-xs text-muted-foreground space-y-3">
-              <p>
-                El cálculo toma el siguiente día hábil oficial de Chile como vector base, suma los días hábiles restantes de la etapa en curso, los de etapas pendientes y aplica +5 dh por cada bloqueo activo:
-              </p>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-foreground">
-                <div className="p-2.5 rounded-lg bg-surface border border-border">
-                  <span className="text-[10px] text-muted-foreground block">Vector Base</span>
-                  <strong>{proyecto.desglose?.base || 'Hoy'}</strong>
-                </div>
-                <div className="p-2.5 rounded-lg bg-surface border border-border">
-                  <span className="text-[10px] text-muted-foreground block">Etapas Pendientes</span>
-                  <strong>+{proyecto.desglose?.etapas?.reduce((a: number, e: any) => a + (e.dias || 0), 0) || 10} dh</strong>
-                </div>
-                <div className="p-2.5 rounded-lg bg-surface border border-border">
-                  <span className="text-[10px] text-muted-foreground block">Bloqueos (+5 dh c/u)</span>
-                  <strong className="text-health-red">+{proyecto.bloqueos?.length * 5 || 0} dh</strong>
-                </div>
-                <div className="p-2.5 rounded-lg bg-surface border border-border">
-                  <span className="text-[10px] text-muted-foreground block">Fecha Destino</span>
-                  <strong className="text-health-green">{proyecto.fecha_estimada || proyecto.fecha_reproyectada}</strong>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
+        </section>
       </div>
     </MisionesErrorBoundary>
   );
