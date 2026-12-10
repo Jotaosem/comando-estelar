@@ -70,11 +70,11 @@ export const GalaxyMinimap: React.FC<GalaxyMinimapProps> = ({
   const boxH = Math.max(14, Math.min(mapHeight - 8, (visibleWorldH / spanZ) * mapHeight));
 
   const getDotColor = (p: ProyectoView) => {
-    if (p.cancelado || p.cerrado) return 'var(--muted)';
-    if (p.semaforo === 'rojo') return '#ee8f88';
-    if (p.semaforo === 'amarillo') return '#e2a342';
-    if (p.semaforo === 'verde') return '#6fbf98';
-    return '#8c827a';
+    if (p.cancelado || p.cerrado) return 'var(--muted-foreground)';
+    if (p.semaforo === 'rojo') return 'var(--health-red)';
+    if (p.semaforo === 'amarillo') return 'var(--health-amber)';
+    if (p.semaforo === 'verde') return 'var(--health-green)';
+    return 'var(--taupe)';
   };
 
   return (

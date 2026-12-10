@@ -98,13 +98,13 @@ export const SystemStar: React.FC<SystemStarProps> = ({
         />
       </mesh>
 
-      {/* Etiqueta 3D del Sector / Galaxia */}
+      {/* Etiqueta 3D del Sector / Galaxia (siempre por encima de los chips de planetas y clickeable) */}
       {visible && (
         <Html
-          position={[0, system.starSize * (esVistaCumulos ? 2.1 : 1.2) + 0.8, 0]}
+          position={[0, system.starSize * (esVistaCumulos ? 2.2 : 1.9) + 1.8, 0]}
           center
-          zIndexRange={Z_LAYERS.LABELS_3D}
-          style={{ pointerEvents: esVistaCumulos ? 'auto' : 'none' }}
+          zIndexRange={Z_LAYERS.SECTOR_LABELS_3D}
+          style={{ pointerEvents: 'auto' }}
         >
           <button
             type="button"
@@ -113,12 +113,14 @@ export const SystemStar: React.FC<SystemStarProps> = ({
               onSelect(system);
             }}
             data-sector-label="true"
-            className={`flex items-center gap-1.5 rounded-full bg-card/90 border backdrop-blur-md shadow-panel whitespace-nowrap transition-all ${
+            className={`flex items-center gap-1.5 rounded-full bg-card/95 border backdrop-blur-md shadow-panel whitespace-nowrap transition-all cursor-pointer hover:scale-105 ${
               esVistaCumulos
-                ? 'px-3.5 py-1.5 border-terracotta/50 hover:border-terracotta cursor-pointer hover:scale-105'
-                : 'px-3 py-1 border-border'
+                ? 'px-3.5 py-1.5 border-terracotta/60 hover:border-terracotta'
+                : active
+                ? 'px-3 py-1 border-terracotta ring-1 ring-terracotta/30'
+                : 'px-3 py-1 border-border-strong hover:border-terracotta'
             }`}
-            title={esVistaCumulos ? `Acercar a ${system.name}` : system.name}
+            title={`Enfocar ${system.name}`}
           >
             <span
               className="w-2 h-2 rounded-full shrink-0"
@@ -128,7 +130,7 @@ export const SystemStar: React.FC<SystemStarProps> = ({
               {system.name}
             </span>
             {projectCount > 0 && (
-              <span className="font-mono text-[10px] text-terracotta font-bold">
+              <span className="font-mono text-[10px] text-terracotta-text font-bold">
                 · {projectCount}
               </span>
             )}

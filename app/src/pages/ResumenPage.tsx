@@ -42,6 +42,8 @@ export const ResumenPage: React.FC<ResumenPageProps> = ({
   const [searchParams, setSearchParams] = useSearchParams();
   const triggerCentrar = useNavigationStore((s) => s.triggerCentrar);
   const seleccionarProyecto = useNavigationStore((s) => s.seleccionarProyecto);
+  const resetInicioTrigger = useNavigationStore((s) => s.resetInicioTrigger);
+  const lastResetInicioRef = React.useRef<number>(resetInicioTrigger);
 
   const [filtroSemaforo, setFiltroSemaforo] = useState<string>('todos');
   const [filtroArea, setFiltroArea] = useState<string>('todas');
@@ -76,6 +78,24 @@ export const ResumenPage: React.FC<ResumenPageProps> = ({
 
   const [matchingIds, setMatchingIds] = useState<Set<string> | null>(null);
   const [mostrarFiltrosMobile, setMostrarFiltrosMobile] = useState<boolean>(false);
+
+  // Al apretar el logo de Comando Estelar desde cualquier vista/ruta, volver al inicio limpio (Galaxia)
+  React.useEffect(() => {
+    if (resetInicioTrigger !== lastResetInicioRef.current) {
+      lastResetInicioRef.current = resetInicioTrigger;
+      setFiltroSemaforo('todos');
+      setFiltroArea('todas');
+      setMostrarCerradosCancelados(false);
+      setMatchingIds(null);
+      setMostrarFiltrosMobile(false);
+      setVista('galaxia');
+      try {
+        localStorage.setItem('vista_proyectos', 'galaxia');
+      } catch {
+        // ignore
+      }
+    }
+  }, [resetInicioTrigger]);
 
   const { isDemo } = useAuth();
   const { data: proyectosCargados, isLoading, error } = useProyectos();
@@ -270,7 +290,7 @@ export const ResumenPage: React.FC<ResumenPageProps> = ({
           className={`hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-mono transition-all ${
             mostrarCerradosCancelados
               ? 'bg-card border-border text-foreground shadow-sm'
-              : 'bg-surface border-border text-muted-foreground/60'
+              : 'bg-surface border-border text-muted-foreground hover:text-foreground'
           }`}
           title="Alternar proyectos cerrados y cancelados"
         >
@@ -361,11 +381,11 @@ export const ResumenPage: React.FC<ResumenPageProps> = ({
             onChange={(e) => setFiltroArea(e.target.value)}
           >
             <option value="todas">Todas</option>
-            <option value="Operaciones">Operaciones</option>
-            <option value="Comercial">Comercial</option>
-            <option value="Compliance">Compliance</option>
-            <option value="Seguridad">Seguridad</option>
-            <option value="BI & Analítica">BI & Analítica</option>
+            {areasDisponibles.map((area) => (
+              <option key={area} value={area}>
+                {area}
+              </option>
+            ))}
           </select>
         </div>
       </div>

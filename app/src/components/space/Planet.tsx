@@ -51,8 +51,8 @@ export const Planet: React.FC<PlanetProps> = ({
     ? '#d9d0c0' // --sand
     : '#6fbf98'; // dark --health-green
 
-  // Color de avance según marca WWP: viz-*
-  const vizRingColor = '#e08c6c'; // --terracotta-text / viz-average
+  // Color de avance según marca WWP: viz-* (adaptado a claro y oscuro)
+  const vizRingColor = 'var(--viz-average)';
 
   const planetRadius = 1.42;
 
@@ -80,9 +80,9 @@ export const Planet: React.FC<PlanetProps> = ({
       : proyecto.estado_display === 'Nominal'
       ? 'bg-health-green-soft text-health-green border-health-green/40'
       : proyecto.estado_display === 'Cancelado'
-      ? 'bg-surface text-muted-foreground/60 border-border'
+      ? 'bg-surface text-muted-foreground border-border'
       : proyecto.estado_display === 'Cerrado'
-      ? 'bg-surface text-muted-foreground/80 border-border'
+      ? 'bg-surface text-foreground/85 border-border-strong'
       : 'bg-surface text-muted-foreground border-border';
 
   return (

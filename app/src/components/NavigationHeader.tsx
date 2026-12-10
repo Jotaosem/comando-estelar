@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { DevUserSelector, type UsuarioPrueba } from './DevUserSelector';
 import { DatosAl } from './DatosAl';
 import { NotificacionesBell } from './NotificacionesBell';
+import { useNavigationStore } from './space/navigationStore';
 import {
   Radio,
   ClipboardList,
@@ -17,8 +18,28 @@ export const NavigationHeader: React.FC<{
   onCambiarUsuario: (u: UsuarioPrueba) => void;
 }> = ({ usuarioActual, onCambiarUsuario }) => {
   const location = useLocation();
+  const navigate = useNavigate();
+  const volverAlInicio = useNavigationStore((s) => s.volverAlInicio);
+  const irAGalaxia = useNavigationStore((s) => s.irAGalaxia);
+  const triggerCentrar = useNavigationStore((s) => s.triggerCentrar);
   const puedeVerAvisos = usuarioActual.rol === 'Admin' || usuarioActual.rol === 'Ejecutor';
   const esAdmin = usuarioActual.rol === 'Admin';
+
+  const handleVolverInicio = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    volverAlInicio();
+    navigate('/', { replace: location.pathname === '/' && !location.search });
+  };
+
+  const handleIrMisiones = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (location.pathname === '/') {
+      e.preventDefault();
+      irAGalaxia();
+      triggerCentrar();
+    } else {
+      irAGalaxia();
+    }
+  };
 
   const [isDark, setIsDark] = useState<boolean>(() => {
     try {
@@ -50,12 +71,18 @@ export const NavigationHeader: React.FC<{
     <header className="sticky top-0 z-30 bg-surface/90 border-b border-border backdrop-blur-xl shrink-0 text-foreground">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
         <div className="flex items-center gap-8">
-          <Link to="/" className="flex items-center gap-3 group">
+          <Link
+            to="/"
+            onClick={handleVolverInicio}
+            aria-label="Volver al inicio de Comando Estelar"
+            title="Volver al inicio"
+            className="flex items-center gap-3 group cursor-pointer"
+          >
             <div className="w-10 h-10 rounded-xl bg-card border border-border flex items-center justify-center p-1.5 shadow-sm group-hover:border-terracotta transition-colors">
               <img src="/wwp-mark.svg" alt="WWP Mark" className="w-7 h-7 object-contain" />
             </div>
             <div>
-              <span className="font-sans font-bold text-base text-foreground tracking-tight block leading-none">
+              <span className="font-sans font-bold text-base text-foreground tracking-tight block leading-none group-hover:text-terracotta-text transition-colors">
                 Comando Estelar
               </span>
               <span className="text-[11px] font-mono text-muted-foreground tracking-normal">
@@ -67,6 +94,7 @@ export const NavigationHeader: React.FC<{
           <nav className="hidden md:flex items-center gap-2 font-mono text-xs">
             <Link
               to="/"
+              onClick={handleIrMisiones}
               className={`px-3 py-1.5 rounded-full transition-all flex items-center gap-2 ${
                 location.pathname === '/' || location.pathname.startsWith('/proyectos')
                   ? 'bg-terracotta text-white font-medium shadow-sm'

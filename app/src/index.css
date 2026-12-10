@@ -10,44 +10,75 @@
     --brand-stone: #ebe9e5;
 
     --background: #f5f5f3;
+    --background-rgb: 245 245 243;
     --foreground: #231f20;
+    --foreground-rgb: 35 31 32;
     --surface: #ebe9e5;
+    --surface-rgb: 235 233 229;
     --card: #ffffff;
+    --card-rgb: 255 255 255;
     --card-foreground: #231f20;
+    --card-foreground-rgb: 35 31 32;
 
     --primary: #231f20;
+    --primary-rgb: 35 31 32;
     --primary-foreground: #f5f5f3;
+    --primary-foreground-rgb: 245 245 243;
     --secondary: #dedbd5;
+    --secondary-rgb: 222 219 213;
     --secondary-foreground: #231f20;
+    --secondary-foreground-rgb: 35 31 32;
     --muted: #e9e7e2;
+    --muted-rgb: 233 231 226;
     --muted-foreground: #625d59;
+    --muted-foreground-rgb: 98 93 89;
     --accent: #d9d0c0;
+    --accent-rgb: 217 208 192;
     --accent-foreground: #231f20;
+    --accent-foreground-rgb: 35 31 32;
     --destructive: #a53f3f;
+    --destructive-rgb: 165 63 63;
     --destructive-foreground: #ffffff;
+    --destructive-foreground-rgb: 255 255 255;
 
     --taupe: #6a5d56;
+    --taupe-rgb: 106 93 86;
     --taupe-soft: #e8e2da;
+    --taupe-soft-rgb: 232 226 218;
     --sand: #d9d0c0;
+    --sand-rgb: 217 208 192;
     --terracotta: #a9533a;
+    --terracotta-rgb: 169 83 58;
     --terracotta-text: #a14f33;
+    --terracotta-text-rgb: 161 79 51;
     --olive: #5a6553;
+    --olive-rgb: 90 101 83;
     --ochre: #9c6b3c;
+    --ochre-rgb: 156 107 60;
     --slate: #4f6b78;
     --mauve: #7a5c6b;
+    --mauve-rgb: 122 92 107;
     --ink: #141312;
+    --ink-rgb: 20 19 18;
 
     --border: #ddd9d2;
     --border-strong: #b7b0a9;
     --input: #d3cfc8;
     --ring: #9a908b;
+    --ring-rgb: 154 144 139;
 
     --health-green: #37745a;
+    --health-green-rgb: 55 116 90;
     --health-green-soft: #e3eee8;
+    --health-green-soft-rgb: 227 238 232;
     --health-amber: #8a5a16;
+    --health-amber-rgb: 138 90 22;
     --health-amber-soft: #f4ead4;
+    --health-amber-soft-rgb: 244 234 212;
     --health-red: #a53f3f;
+    --health-red-rgb: 165 63 63;
     --health-red-soft: #f4e2df;
+    --health-red-soft-rgb: 244 226 223;
 
     --chart-1: #231f20;
     --chart-2: #9a908b;
@@ -70,42 +101,68 @@
     --viz-n4: #8db0dc;
     --viz-n5: #2766a8;
 
-    --shadow-panel: 0 18px 50px rgb(35 31 32 / 0.045);
+    --shadow-panel: 0 12px 32px rgb(35 31 32 / 0.12);
     --shadow-cta: 0 10px 24px rgb(169 83 58 / 0.28);
     color-scheme: light;
   }
 
   .dark {
     --terracotta-text: #e08c6c;
+    --terracotta-text-rgb: 224 140 108;
     --background: #1b1819;
+    --background-rgb: 27 24 25;
     --foreground: #f5f5f3;
+    --foreground-rgb: 245 245 243;
     --surface: #2a2627;
+    --surface-rgb: 42 38 39;
     --card: #272324;
+    --card-rgb: 39 35 36;
     --card-foreground: #f5f5f3;
+    --card-foreground-rgb: 245 245 243;
 
     --primary: #f5f5f3;
+    --primary-rgb: 245 245 243;
     --primary-foreground: #231f20;
+    --primary-foreground-rgb: 35 31 32;
     --secondary: #393435;
+    --secondary-rgb: 57 52 53;
     --secondary-foreground: #f5f5f3;
+    --secondary-foreground-rgb: 245 245 243;
     --muted: #332e2f;
+    --muted-rgb: 51 46 47;
     --muted-foreground: #aaa19c;
+    --muted-foreground-rgb: 170 161 156;
     --accent: #554d48;
+    --accent-rgb: 85 77 72;
     --accent-foreground: #f5f5f3;
+    --accent-foreground-rgb: 245 245 243;
     --destructive: #ee8f88;
+    --destructive-rgb: 238 143 136;
     --destructive-foreground: #1b1819;
+    --destructive-foreground-rgb: 27 24 25;
 
     --taupe: #afa39c;
+    --taupe-rgb: 175 163 156;
     --taupe-soft: #40393a;
+    --taupe-soft-rgb: 64 57 58;
     --border: rgb(255 255 255 / 10%);
     --border-strong: rgb(255 255 255 / 22%);
     --input: rgb(255 255 255 / 16%);
 
     --health-green: #6fbf98;
+    --health-green-rgb: 111 191 152;
     --health-green-soft: #1f3a2e;
+    --health-green-soft-rgb: 31 58 46;
     --health-amber: #e3b25f;
+    --health-amber-rgb: 227 178 95;
     --health-amber-soft: #3d301c;
+    --health-amber-soft-rgb: 61 48 28;
     --health-red: #ee8f88;
+    --health-red-rgb: 238 143 136;
     --health-red-soft: #452826;
+    --health-red-soft-rgb: 69 40 38;
+
+    --shadow-panel: 0 18px 50px rgb(0 0 0 / 0.45);
 
     --viz-average: #c96f50;
     --viz-member: #4a8fd6;
@@ -174,11 +231,11 @@
 }
 
 .hud-glass {
-  background: rgba(39, 35, 36, 0.75);
+  background: rgb(var(--card-rgb) / 0.88);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--border);
-  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.5);
+  box-shadow: var(--shadow-panel);
 }
 
 .hud-glass-card {

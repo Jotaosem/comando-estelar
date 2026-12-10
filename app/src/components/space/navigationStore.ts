@@ -11,12 +11,14 @@ interface NavigationState {
   searchQuery: string;
   isSearchDropdownOpen: boolean;
   centrarTrigger: number;
+  resetInicioTrigger: number;
   chatAbierto: boolean;
   chatProyectoId: string | null;
   chatPreguntaInicial?: string;
 
   // Acciones puras de navegación
   irAGalaxia: () => void;
+  volverAlInicio: () => void;
   seleccionarArea: (areaId: string) => void;
   seleccionarProyecto: (proyecto: ProyectoView | any) => void;
   seleccionarEtapa: (etapa: any) => void;
@@ -37,6 +39,7 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
   searchQuery: '',
   isSearchDropdownOpen: false,
   centrarTrigger: 0,
+  resetInicioTrigger: 0,
   chatAbierto: false,
   chatProyectoId: null,
   chatPreguntaInicial: undefined,
@@ -76,6 +79,19 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
       proyecto: null,
       etapa: null,
     });
+  },
+
+  volverAlInicio: () => {
+    set((state) => ({
+      nivel: 'galaxia',
+      areaId: null,
+      proyecto: null,
+      etapa: null,
+      searchQuery: '',
+      isSearchDropdownOpen: false,
+      centrarTrigger: state.centrarTrigger + 1,
+      resetInicioTrigger: state.resetInicioTrigger + 1,
+    }));
   },
 
   seleccionarArea: (areaId: string) => {

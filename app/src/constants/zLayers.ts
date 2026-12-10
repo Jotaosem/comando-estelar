@@ -6,7 +6,8 @@
 
 export const Z_LAYERS = {
   CANVAS: 0,
-  LABELS_3D: [20, 0] as [number, number],
+  LABELS_3D: [18, 0] as [number, number],
+  SECTOR_LABELS_3D: [26, 20] as [number, number],
   MINIMAP: 30,
   HUD: 40,
   COPILOTO_BTN: 40,

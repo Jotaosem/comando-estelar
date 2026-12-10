@@ -32,6 +32,7 @@ interface GalaxyCanvas3DProps {
   healthFilter?: string | null;
   onViewportUpdate?: (vp: CameraViewportState) => void;
   onSelectSystem?: (sys: SectorSystem) => void;
+  activeSectorId?: string | null;
   esVistaCumulos?: boolean;
   targetFocusPos?: [number, number, number] | null;
   centrarTrigger?: number;
@@ -54,6 +55,7 @@ const GalaxyCanvas3D: React.FC<GalaxyCanvas3DProps> = ({
   healthFilter = null,
   onViewportUpdate,
   onSelectSystem,
+  activeSectorId = null,
   esVistaCumulos = false,
   targetFocusPos = null,
   centrarTrigger = 0,
@@ -162,7 +164,11 @@ const GalaxyCanvas3D: React.FC<GalaxyCanvas3DProps> = ({
             <SystemStar
               system={system}
               onSelect={(sys) => onSelectSystem?.(sys)}
-              active={selectedProyecto?.area_solicitante === system.id}
+              active={
+                activeSectorId
+                  ? activeSectorId === system.id
+                  : selectedProyecto?.area_solicitante === system.id
+              }
               visible={true}
               esVistaCumulos={esVistaCumulos}
               projectCount={sectorCountMap.get(system.id) || 0}
