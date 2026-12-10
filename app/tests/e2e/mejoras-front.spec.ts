@@ -287,4 +287,21 @@ test.describe('Mejoras Front: Logo Inicio, Sectores en Zoom y Modo Claro/Oscuro'
     expect(bodyText).not.toContain('Panel de Estadísticas Tácticas');
     expect(bodyText).not.toContain('N3 · Detalle completo');
   });
+
+  test('7 · Administración de Usuarios: formulario @prontopaga.com, validación de dominio y filtros', async ({ page }) => {
+    await page.goto('/admin?tab=usuarios&demo=true');
+    const panel = page.locator('[data-admin-usuarios-panel="true"]');
+    await expect(panel).toBeVisible();
+
+    // Controles de búsqueda y filtros disponibles
+    await expect(page.locator('[data-admin-usuarios-buscar="true"]')).toBeVisible();
+    await expect(page.locator('[data-admin-usuarios-filtro-rol="true"]')).toBeVisible();
+    await expect(page.locator('[data-admin-usuarios-filtro-estado="true"]')).toBeVisible();
+
+    // Validación estricta de dominio corporativo @prontopaga.com
+    await page.locator('[data-input-usuario-email="true"]').fill('externo@gmail.com');
+    await page.locator('[data-input-usuario-nombre="true"]').fill('Externo Prueba');
+    await page.locator('[data-btn-guardar-usuario="true"]').click();
+    await expect(panel).toContainText(/@prontopaga\.com/i);
+  });
 });

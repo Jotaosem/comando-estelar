@@ -5,6 +5,12 @@ import { useRegistrarVista } from '../hooks/useRegistrarVista';
 import type { UsuarioPrueba } from '../components/DevUserSelector';
 import { supabase } from '../lib/supabase';
 import {
+  AdminUsuariosPanel,
+  type GuardarUsuarioInput,
+  type RolUsuarioAdmin,
+  type UsuarioAdminItem,
+} from '../components/admin/AdminUsuariosPanel';
+import {
   Download,
   Users,
   Radio,
@@ -26,14 +32,7 @@ interface AdminPageProps {
 
 type TabAdmin = 'metricas' | 'usuarios' | 'fuentes' | 'areas' | 'duplicados';
 
-interface UsuarioData {
-  email: string;
-  nombre: string;
-  rol: 'Admin' | 'Gerencia' | 'Gerente de área' | 'Solicitante' | 'Ejecutor';
-  activo: boolean;
-  areas: string[]; // area_ids
-  proyectos: string[]; // proyecto_ids
-}
+type UsuarioData = UsuarioAdminItem;
 
 interface AreaItem {
   id: string;
@@ -129,18 +128,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({ usuarioActual }) => {
   const [syncs, setSyncs] = useState<SyncEjecucionItem[]>([]);
   const [proyectos, setProyectos] = useState<ProyectoItem[]>([]);
 
-  // Formularios
-  const [nuevoUsuario, setNuevoUsuario] = useState<{
-    email: string;
-    nombre: string;
-    rol: UsuarioData['rol'];
-    activo: boolean;
-  }>({
-    email: '',
-    nombre: '',
-    rol: 'Ejecutor',
-    activo: true,
-  });
+  // Estados de ocupación para gestión de usuarios
+  const [ocupadoUsuarioEmail, setOcupadoUsuarioEmail] = useState<string | null>(null);
+  const [guardandoUsuarioForm, setGuardandoUsuarioForm] = useState(false);
 
   const [nuevaArea, setNuevaArea] = useState({ codigo: '', nombre: '' });
   const [nuevoAlias, setNuevoAlias] = useState({ alias: '', area_id: '' });
@@ -203,15 +193,28 @@ export const AdminPage: React.FC<AdminPageProps> = ({ usuarioActual }) => {
       setProyectos(proyList);
 
       // 6. Usuarios
-      const { data: usuariosData } = await supabase.from('usuario_rol').select('*');
+      const { data: usuariosData, error: usuariosErr } = await supabase
+        .from('usuario_rol')
+        .select('*');
+      if (usuariosErr) {
+        setMensajeError(`No se pudo cargar el directorio de usuarios: ${usuariosErr.message}`);
+      }
       const { data: uAreasData } = await supabase.from('usuario_area').select('*');
       const { data: uProyData } = await supabase.from('usuario_proyecto').select('*');
 
-      const uList: UsuarioData[] = ((usuariosData as UsuarioData[]) || []).map(u => ({
-        ...u,
-        areas: (uAreasData || []).filter(ua => ua.email === u.email).map(ua => ua.area_id),
-        proyectos: (uProyData || []).filter(up => up.email === u.email).map(up => up.proyecto_id),
-      }));
+      const uList: UsuarioData[] = ((usuariosData as UsuarioData[]) || []).map((u) => {
+        const emailNorm = (u.email || '').toLowerCase();
+        return {
+          ...u,
+          email: emailNorm,
+          areas: (uAreasData || [])
+            .filter((ua) => (ua.email || '').toLowerCase() === emailNorm)
+            .map((ua) => ua.area_id),
+          proyectos: (uProyData || [])
+            .filter((up) => (up.email || '').toLowerCase() === emailNorm)
+            .map((up) => up.proyecto_id),
+        };
+      });
       setUsuarios(uList);
     } catch (err: unknown) {
       console.warn('Error cargando datos de admin desde Supabase:', err);
@@ -312,37 +315,220 @@ export const AdminPage: React.FC<AdminPageProps> = ({ usuarioActual }) => {
     document.body.removeChild(link);
   };
 
-  // Guardar usuario
-  const handleGuardarUsuario = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!nuevoUsuario.email || !nuevoUsuario.nombre) return;
+  // Crear o actualizar usuario en usuario_rol (+ área inicial opcional en usuario_area)
+  const handleGuardarUsuario = async (input: GuardarUsuarioInput): Promise<boolean> => {
+    const emailLimpio = input.email.toLowerCase().trim();
+    const nombreLimpio = input.nombre.trim();
+    setGuardandoUsuarioForm(true);
+    setMensajeError(null);
     try {
-      const { error } = await supabase.from('usuario_rol').upsert({
-        email: nuevoUsuario.email.toLowerCase().trim(),
-        nombre: nuevoUsuario.nombre.trim(),
-        rol: nuevoUsuario.rol,
-        activo: nuevoUsuario.activo,
-      });
+      const areaInicialObj = input.areaInicialId
+        ? areas.find((a) => a.id === input.areaInicialId)
+        : undefined;
+
+      const payload: Record<string, unknown> = {
+        email: emailLimpio,
+        nombre: nombreLimpio,
+        rol: input.rol,
+        activo: input.activo,
+      };
+      if (!input.esEdicion && areaInicialObj) {
+        payload.area = areaInicialObj.nombre;
+      }
+
+      const { error } = await supabase.from('usuario_rol').upsert(payload);
       if (error) throw error;
-      mostrarExito(`Usuario ${nuevoUsuario.email} guardado correctamente`);
-      setNuevoUsuario({ email: '', nombre: '', rol: 'Ejecutor', activo: true });
-      cargarDatos();
+
+      if (!input.esEdicion && input.areaInicialId) {
+        const { error: areaErr } = await supabase
+          .from('usuario_area')
+          .upsert({ email: emailLimpio, area_id: input.areaInicialId });
+        if (areaErr) throw areaErr;
+      }
+
+      mostrarExito(
+        input.esEdicion
+          ? `Perfil de ${nombreLimpio} actualizado correctamente.`
+          : `Usuario ${emailLimpio} guardado con rol ${input.rol}.`
+      );
+      await cargarDatos();
+      return true;
     } catch (err: unknown) {
       setMensajeError((err as Error).message || 'Error al guardar usuario');
+      return false;
+    } finally {
+      setGuardandoUsuarioForm(false);
     }
   };
 
-  // Toggle área de usuario
+  // Cambiar rol inline desde la tabla
+  const handleCambiarRolUsuario = async (email: string, nuevoRol: RolUsuarioAdmin) => {
+    const emailLimpio = email.toLowerCase();
+    if (emailLimpio === usuarioActual?.email?.toLowerCase() && nuevoRol !== 'Admin') {
+      setMensajeError('No puedes quitarte el rol Admin a tu propia cuenta.');
+      return;
+    }
+    setOcupadoUsuarioEmail(emailLimpio);
+    setMensajeError(null);
+    try {
+      const { error } = await supabase
+        .from('usuario_rol')
+        .update({ rol: nuevoRol })
+        .eq('email', emailLimpio);
+      if (error) throw error;
+      mostrarExito(`Rol de ${emailLimpio} actualizado a ${nuevoRol}.`);
+      await cargarDatos();
+    } catch (err: unknown) {
+      setMensajeError((err as Error).message || 'Error al actualizar el rol');
+    } finally {
+      setOcupadoUsuarioEmail(null);
+    }
+  };
+
+  // Activar / desactivar acceso del usuario
+  const handleToggleActivoUsuario = async (email: string, activoActual: boolean) => {
+    const emailLimpio = email.toLowerCase();
+    if (emailLimpio === usuarioActual?.email?.toLowerCase() && activoActual) {
+      setMensajeError('No puedes desactivar tu propia cuenta de administrador.');
+      return;
+    }
+    setOcupadoUsuarioEmail(emailLimpio);
+    setMensajeError(null);
+    try {
+      const nuevoEstado = !activoActual;
+      const { error } = await supabase
+        .from('usuario_rol')
+        .update({ activo: nuevoEstado })
+        .eq('email', emailLimpio);
+      if (error) throw error;
+      mostrarExito(
+        nuevoEstado
+          ? `Acceso restaurado para ${emailLimpio}.`
+          : `Acceso revocado (inactivo) para ${emailLimpio}.`
+      );
+      await cargarDatos();
+    } catch (err: unknown) {
+      setMensajeError((err as Error).message || 'Error al actualizar estado de acceso');
+    } finally {
+      setOcupadoUsuarioEmail(null);
+    }
+  };
+
+  // Toggle área de usuario (y sincroniza usuario_rol.area con el área principal)
   const handleToggleAreaUsuario = async (email: string, areaId: string, asignada: boolean) => {
+    const emailLimpio = email.toLowerCase();
+    setOcupadoUsuarioEmail(emailLimpio);
+    setMensajeError(null);
     try {
       if (asignada) {
-        await supabase.from('usuario_area').delete().eq('email', email).eq('area_id', areaId);
+        const { error } = await supabase
+          .from('usuario_area')
+          .delete()
+          .eq('email', emailLimpio)
+          .eq('area_id', areaId);
+        if (error) throw error;
       } else {
-        await supabase.from('usuario_area').insert({ email, area_id: areaId });
+        const { error } = await supabase
+          .from('usuario_area')
+          .insert({ email: emailLimpio, area_id: areaId });
+        if (error) throw error;
       }
-      cargarDatos();
+
+      const usuarioObj = usuarios.find((u) => u.email.toLowerCase() === emailLimpio);
+      const areasResultantes = asignada
+        ? (usuarioObj?.areas || []).filter((id) => id !== areaId)
+        : Array.from(new Set([...(usuarioObj?.areas || []), areaId]));
+      const areaPrincipalNombre =
+        areas.find((a) => a.id === areasResultantes[0])?.nombre ?? null;
+
+      await supabase
+        .from('usuario_rol')
+        .update({ area: areaPrincipalNombre })
+        .eq('email', emailLimpio);
+
+      await cargarDatos();
     } catch (err: unknown) {
-      setMensajeError((err as Error).message || 'Error al actualizar áreas');
+      setMensajeError((err as Error).message || 'Error al actualizar áreas del usuario');
+    } finally {
+      setOcupadoUsuarioEmail(null);
+    }
+  };
+
+  // Asignar proyecto puntual (usuario_proyecto)
+  const handleAsignarProyectoUsuario = async (email: string, proyectoId: string) => {
+    const emailLimpio = email.toLowerCase();
+    setOcupadoUsuarioEmail(emailLimpio);
+    setMensajeError(null);
+    try {
+      const { error } = await supabase
+        .from('usuario_proyecto')
+        .upsert({ email: emailLimpio, proyecto_id: proyectoId });
+      if (error) throw error;
+      const proyNombre = proyectos.find((p) => p.id === proyectoId)?.nombre || 'Proyecto';
+      mostrarExito(`Proyecto "${proyNombre}" asignado a ${emailLimpio}.`);
+      await cargarDatos();
+    } catch (err: unknown) {
+      setMensajeError((err as Error).message || 'Error al asignar proyecto al usuario');
+    } finally {
+      setOcupadoUsuarioEmail(null);
+    }
+  };
+
+  // Quitar proyecto puntual (usuario_proyecto)
+  const handleQuitarProyectoUsuario = async (email: string, proyectoId: string) => {
+    const emailLimpio = email.toLowerCase();
+    setOcupadoUsuarioEmail(emailLimpio);
+    setMensajeError(null);
+    try {
+      const { error } = await supabase
+        .from('usuario_proyecto')
+        .delete()
+        .eq('email', emailLimpio)
+        .eq('proyecto_id', proyectoId);
+      if (error) throw error;
+      mostrarExito(`Proyecto removido de ${emailLimpio}.`);
+      await cargarDatos();
+    } catch (err: unknown) {
+      setMensajeError((err as Error).message || 'Error al quitar proyecto del usuario');
+    } finally {
+      setOcupadoUsuarioEmail(null);
+    }
+  };
+
+  // Eliminar usuario (limpia usuario_proyecto, usuario_area y usuario_rol)
+  const handleEliminarUsuario = async (email: string) => {
+    const emailLimpio = email.toLowerCase();
+    if (emailLimpio === usuarioActual?.email?.toLowerCase()) {
+      setMensajeError('No puedes eliminar tu propia cuenta de administrador.');
+      return;
+    }
+    setOcupadoUsuarioEmail(emailLimpio);
+    setMensajeError(null);
+    try {
+      const { error: proyErr } = await supabase
+        .from('usuario_proyecto')
+        .delete()
+        .eq('email', emailLimpio);
+      if (proyErr) throw proyErr;
+
+      const { error: areaErr } = await supabase
+        .from('usuario_area')
+        .delete()
+        .eq('email', emailLimpio);
+      if (areaErr) throw areaErr;
+
+      const { error: rolErr } = await supabase
+        .from('usuario_rol')
+        .delete()
+        .eq('email', emailLimpio);
+      if (rolErr) throw rolErr;
+
+      mostrarExito(`Usuario ${emailLimpio} eliminado del directorio.`);
+      await cargarDatos();
+    } catch (err: unknown) {
+      setMensajeError((err as Error).message || 'Error al eliminar usuario');
+    } finally {
+      setOcupadoUsuarioEmail(null);
     }
   };
 
@@ -636,141 +822,21 @@ export const AdminPage: React.FC<AdminPageProps> = ({ usuarioActual }) => {
 
       {/* TAB 2: USUARIOS */}
       {tabActiva === 'usuarios' && (
-        <div className="space-y-6">
-          {/* Formulario nuevo usuario */}
-          <form
-            onSubmit={handleGuardarUsuario}
-            className="p-5 bg-card border border-border rounded-2xl shadow-sm space-y-4"
-          >
-            <h3 className="text-sm font-bold text-foreground uppercase tracking-wider">
-              Crear o Editar Perfil de Usuario
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs">
-              <div>
-                <label className="block text-muted-foreground mb-1">Correo corporativo</label>
-                <input
-                  type="email"
-                  required
-                  placeholder="usuario@prontopaga.com"
-                  value={nuevoUsuario.email}
-                  onChange={e => setNuevoUsuario({ ...nuevoUsuario, email: e.target.value })}
-                  className="w-full px-3 py-2 bg-background border border-border rounded-lg text-foreground focus:outline-none focus:border-terracotta font-mono text-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-muted-foreground mb-1">Nombre y Apellido</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Juan Pérez"
-                  value={nuevoUsuario.nombre}
-                  onChange={e => setNuevoUsuario({ ...nuevoUsuario, nombre: e.target.value })}
-                  className="w-full px-3 py-2 bg-background border border-border rounded-lg text-foreground focus:outline-none focus:border-terracotta text-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-muted-foreground mb-1">Rol / Perfil</label>
-                <select
-                  value={nuevoUsuario.rol}
-                  onChange={e =>
-                    setNuevoUsuario({ ...nuevoUsuario, rol: e.target.value as UsuarioData['rol'] })
-                  }
-                  className="w-full px-3 py-2 bg-background border border-border rounded-lg text-foreground focus:outline-none focus:border-terracotta text-xs"
-                >
-                  <option value="Admin">Admin</option>
-                  <option value="Gerencia">Gerencia (General)</option>
-                  <option value="Gerente de área">Gerente de área</option>
-                  <option value="Solicitante">Solicitante</option>
-                  <option value="Ejecutor">Ejecutor</option>
-                </select>
-              </div>
-              <div className="flex items-end">
-                <button
-                  type="submit"
-                  className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-primary text-primary-foreground font-semibold rounded-lg text-xs hover:opacity-90 transition-opacity"
-                >
-                  <Plus className="w-4 h-4" />
-                  Guardar Perfil
-                </button>
-              </div>
-            </div>
-          </form>
-
-          {/* Tabla de usuarios */}
-          <div className="bg-card border border-border rounded-2xl shadow-sm overflow-hidden">
-            <div className="p-4 border-b border-border flex items-center justify-between">
-              <h3 className="text-sm font-bold text-foreground uppercase tracking-wider">
-                Directorio de Perfiles Activos ({usuarios.length})
-              </h3>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-muted/50 text-muted-foreground uppercase tracking-wider border-b border-border">
-                  <tr>
-                    <th className="px-4 py-3">Usuario</th>
-                    <th className="px-4 py-3">Rol</th>
-                    <th className="px-4 py-3">Áreas Asignadas (usuario_area)</th>
-                    <th className="px-4 py-3">Estado</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border font-mono">
-                  {usuarios.map(u => (
-                    <tr key={u.email} className="hover:bg-muted/20">
-                      <td className="px-4 py-3">
-                        <div className="font-sans font-semibold text-foreground">{u.nombre}</div>
-                        <div className="text-[11px] text-muted-foreground">{u.email}</div>
-                      </td>
-                      <td className="px-4 py-3 font-sans">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-terracotta/10 text-terracotta border border-terracotta/20">
-                          {u.rol}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 font-sans">
-                        <div className="flex flex-wrap gap-1 items-center">
-                          {areas.map(a => {
-                            const asignada = u.areas.includes(a.id);
-                            return (
-                              <button
-                                key={a.id}
-                                type="button"
-                                onClick={() => handleToggleAreaUsuario(u.email, a.id, asignada)}
-                                className={`px-2 py-0.5 rounded text-[10px] border transition-colors ${
-                                  asignada
-                                    ? 'bg-primary text-primary-foreground border-primary'
-                                    : 'bg-muted/50 text-muted-foreground border-border hover:border-foreground/40'
-                                }`}
-                              >
-                                {a.nombre}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 font-sans">
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
-                            u.activo
-                              ? 'bg-health-green/10 text-health-green'
-                              : 'bg-destructive/10 text-destructive'
-                          }`}
-                        >
-                          {u.activo ? 'Activo' : 'Inactivo'}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                  {usuarios.length === 0 && (
-                    <tr>
-                      <td colSpan={4} className="px-4 py-6 text-center text-muted-foreground font-sans">
-                        No hay usuarios registrados aún.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
+        <AdminUsuariosPanel
+          usuarios={usuarios}
+          areas={areas}
+          proyectos={proyectos}
+          emailActual={usuarioActual?.email}
+          ocupadoEmail={ocupadoUsuarioEmail}
+          guardandoFormulario={guardandoUsuarioForm}
+          onGuardarUsuario={handleGuardarUsuario}
+          onCambiarRol={handleCambiarRolUsuario}
+          onToggleActivo={handleToggleActivoUsuario}
+          onToggleArea={handleToggleAreaUsuario}
+          onAsignarProyecto={handleAsignarProyectoUsuario}
+          onQuitarProyecto={handleQuitarProyectoUsuario}
+          onEliminarUsuario={handleEliminarUsuario}
+        />
       )}
 
       {/* TAB 3: FUENTES */}
