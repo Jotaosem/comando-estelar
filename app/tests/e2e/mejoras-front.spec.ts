@@ -46,9 +46,8 @@ test.describe('Mejoras Front: Logo Inicio, Sectores en Zoom y Modo Claro/Oscuro'
 
     // 3) Desde vista Tarjetas en '/' -> logo vuelve a vista Galaxia
     await page.getByTitle('Vista Lista').click();
-    await expect(page.locator('[data-sector-hud-bar="true"]')).toHaveCount(0);
+    await expect(page.getByText(/NIVEL:/i)).toHaveCount(0);
     await page.getByRole('link', { name: /Volver al inicio de Comando Estelar/i }).click();
-    await expect(page.locator('[data-sector-hud-bar="true"]')).toBeVisible();
     await expect(page.getByText(/NIVEL:/i)).toContainText(/galaxia/i);
 
     // 4) Desde nivel Planeta dentro de la Galaxia -> logo vuelve a Galaxia
@@ -59,18 +58,28 @@ test.describe('Mejoras Front: Logo Inicio, Sectores en Zoom y Modo Claro/Oscuro'
 
     await page.getByRole('link', { name: /Volver al inicio de Comando Estelar/i }).click();
     await expect(page.getByText(/NIVEL:/i)).toContainText(/galaxia/i);
-    await expect(page.locator('[data-sector-hud-bar="true"]')).toBeVisible();
+    await expect(page.locator('[data-sector-hud-bar="true"]')).toHaveCount(0);
   });
 
-  test('2 · En vista Galaxia los sectores siguen visibles y accesibles al hacer zoom-in con el mouse', async ({ page }) => {
+  test('2 · En vista Galaxia los sectores siguen visibles sin barra flotante invasiva y con selector integrado', async ({ page }) => {
     await page.goto('/?demo=true');
     await expect(page.locator('[data-planet-chip="true"]').first()).toBeVisible({ timeout: 15000 });
 
-    const sectorBar = page.locator('[data-sector-hud-bar="true"]');
-    await expect(sectorBar).toBeVisible();
-    const sectorChips = sectorBar.locator('button[data-sector-chip]');
-    const countBefore = await sectorChips.count();
-    expect(countBefore).toBeGreaterThan(0);
+    // No debe existir la barra flotante separada del header sobre el canvas 3D
+    await expect(page.locator('[data-sector-hud-bar="true"]')).toHaveCount(0);
+
+    // El selector Área en la barra superior agrupa sectores con su conteo
+    const areaSelect = page.locator('[data-filtro-area-select="true"]');
+    await expect(areaSelect).toBeVisible();
+    const areaOptions = await areaSelect.locator('option').allTextContents();
+    expect(areaOptions.length).toBeGreaterThan(1);
+    expect(areaOptions[0]).toMatch(/Área \(\d+\)/);
+
+    // Los labels 3D de sector son visibles y el indicador de sector activo aparece en la barra inferior
+    const sector3DLabels = page.locator('[data-sector-label="true"]');
+    expect(await sector3DLabels.count()).toBeGreaterThan(0);
+    const sectorActivoBar = page.locator('[data-sector-activo-bar="true"]');
+    await expect(sectorActivoBar).toBeVisible();
 
     // Hacer zoom-in fuerte con la rueda del mouse sobre el canvas 3D
     const canvas = page.locator('canvas');
@@ -84,16 +93,10 @@ test.describe('Mejoras Front: Logo Inicio, Sectores en Zoom y Modo Claro/Oscuro'
       }
     }
 
-    // Tras hacer zoom-in, la barra de sectores sigue visible con todos los sectores y sin obligar a zoom-out
-    await expect(sectorBar).toBeVisible();
-    expect(await sectorChips.count()).toBe(countBefore);
-
-    // Hacer clic en un sector desde la barra debe responder sin romper la vista
-    await sectorChips.last().click();
-    await expect(sectorBar).toBeVisible();
-
-    // Los labels 3D de sector tienen z-index superior al de los planetas (no quedan enterrados)
-    const sector3DLabels = page.locator('[data-sector-label="true"]');
+    // Tras hacer zoom-in, los sectores 3D y el indicador compacto de sector activo siguen visibles y clickeables
+    await expect(sectorActivoBar).toBeVisible();
+    await sectorActivoBar.click();
+    await expect(sectorActivoBar).toBeVisible();
     expect(await sector3DLabels.count()).toBeGreaterThan(0);
   });
 

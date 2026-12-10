@@ -351,49 +351,6 @@ export const SemanticGalaxyDirector: React.FC<SemanticGalaxyDirectorProps> = ({
         style={{ zIndex: Z_LAYERS.HUD }}
         className="absolute inset-0 pointer-events-none"
       >
-        {/* Barra flotante de Sectores en vista Galaxia: siempre visible incluso al hacer zoom-in */}
-        {nivel === 'galaxia' && systems.length > 0 && (
-          <div
-            data-sector-hud-bar="true"
-            className="absolute top-3 left-3 right-3 flex items-center justify-center pointer-events-none"
-          >
-            <div className="pointer-events-auto flex items-center gap-1.5 max-w-full overflow-x-auto px-2 py-1.5 rounded-full bg-surface/90 border border-border backdrop-blur-md shadow-panel">
-              <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground pl-1.5 pr-1 shrink-0 hidden sm:inline">
-                Sectores:
-              </span>
-              {systems.map((sys) => {
-                const isCercano = sectorCercano?.id === sys.id && !esVistaCumulos;
-                const count = sectorCountMap.get(sys.id) || 0;
-                return (
-                  <button
-                    key={sys.id}
-                    type="button"
-                    onClick={() => handleSelectSystem(sys)}
-                    data-sector-chip={sys.id}
-                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-sans font-semibold whitespace-nowrap border transition-all cursor-pointer shrink-0 ${
-                      isCercano
-                        ? 'bg-card border-terracotta text-foreground shadow-sm ring-1 ring-terracotta/30'
-                        : 'bg-card/85 border-border text-muted-foreground hover:text-foreground hover:border-terracotta/60'
-                    }`}
-                    title={`Ir a ${sys.name} (${count} proyectos)`}
-                  >
-                    <span
-                      className="w-2 h-2 rounded-full shrink-0"
-                      style={{ backgroundColor: sys.color }}
-                    />
-                    <span>{sys.name}</span>
-                    {count > 0 && (
-                      <span className="font-mono text-[10px] text-terracotta-text font-bold">
-                        · {count}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
         {/* HUD compacto de 340px a la izquierda en desktop, bottom sheet en mobile/tablet */}
         {nivel !== 'galaxia' && selectedProyectoEnriquecido && (
           <div className="absolute top-12 left-4 pointer-events-auto animate-in fade-in slide-in-from-left-2">
@@ -615,11 +572,34 @@ export const SemanticGalaxyDirector: React.FC<SemanticGalaxyDirectorProps> = ({
           </button>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-3 text-muted-foreground text-[10px] truncate">
-          <span className="hidden lg:inline">Clic der. / Shift: girar</span>
+        <div className="flex items-center gap-2 sm:gap-3 text-muted-foreground text-[10px] shrink-0">
+          {nivel === 'galaxia' && sectorCercano && (
+            <>
+              <button
+                type="button"
+                data-sector-activo-bar="true"
+                onClick={() => handleSelectSystem(sectorCercano)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-card border border-border hover:border-terracotta text-foreground font-sans text-[11px] font-medium transition-colors cursor-pointer shrink-0"
+                title={`Centrar vista en ${sectorCercano.name}`}
+              >
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: sectorCercano.color }}
+                />
+                <span>{sectorCercano.name}</span>
+                {(sectorCountMap.get(sectorCercano.id) || 0) > 0 && (
+                  <span className="font-mono text-[10px] text-terracotta-text font-bold">
+                    · {sectorCountMap.get(sectorCercano.id)}
+                  </span>
+                )}
+              </button>
+              <span className="hidden sm:inline">·</span>
+            </>
+          )}
+          <span className="hidden xl:inline">Clic der. / Shift: girar</span>
+          <span className="hidden xl:inline">·</span>
+          <span className="hidden lg:inline">Fuente auditable: Notion vía sync · WWP Gestor</span>
           <span className="hidden lg:inline">·</span>
-          <span className="hidden md:inline">Fuente auditable: Notion vía sync · WWP Gestor</span>
-          <span className="hidden md:inline">·</span>
           <span>
             NIVEL:{' '}
             <strong className="text-terracotta uppercase">

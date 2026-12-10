@@ -171,9 +171,24 @@ export const ResumenPage: React.FC<ResumenPageProps> = ({
   const activasCount = proyectos.filter((p) => !p.cerrado && !p.cancelado).length;
   const cerradasCount = proyectos.filter((p) => p.cerrado || p.cancelado).length;
 
-  const areasDisponibles = React.useMemo(() => {
-    return Array.from(new Set(proyectos.map((p) => p.area_nombre || p.area_solicitante || 'Sin clasificar'))).sort();
-  }, [proyectos]);
+  const proyectosSegunCierre = React.useMemo(
+    () => proyectos.filter((p) => (mostrarCerradosCancelados ? true : (!p.cerrado && !p.cancelado))),
+    [proyectos, mostrarCerradosCancelados]
+  );
+
+  const areasConConteo = React.useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of proyectosSegunCierre) {
+      const area = p.area_nombre || p.area_solicitante || 'Sin clasificar';
+      counts.set(area, (counts.get(area) || 0) + 1);
+    }
+    if (filtroArea !== 'todas' && !counts.has(filtroArea)) {
+      counts.set(filtroArea, 0);
+    }
+    return Array.from(counts.entries())
+      .sort(([a], [b]) => a.localeCompare(b, 'es'))
+      .map(([nombre, count]) => ({ nombre, count }));
+  }, [proyectosSegunCierre, filtroArea]);
 
   const esModoListaOTabla = vista === 'tarjetas' || vista === 'tabla';
 
@@ -340,18 +355,25 @@ export const ResumenPage: React.FC<ResumenPageProps> = ({
           </select>
         </div>
 
-        {/* Filtro Área dinámico */}
-        <div className="hidden sm:flex items-center bg-card border border-border rounded-full px-3 py-1 shadow-sm">
+        {/* Filtro Área / Sector dinámico integrado en el header */}
+        <div
+          className={`hidden sm:flex items-center bg-card border rounded-full px-3 py-1 shadow-sm transition-colors ${
+            filtroArea !== 'todas' ? 'border-terracotta/70' : 'border-border'
+          }`}
+        >
           <select
             className="bg-transparent border-0 focus:ring-0 text-foreground text-xs pr-2 cursor-pointer outline-none font-mono appearance-none"
             value={filtroArea}
             onChange={(e) => setFiltroArea(e.target.value)}
             aria-label="Filtrar por área"
+            data-filtro-area-select="true"
           >
-            <option value="todas" className="bg-card text-foreground">Área ▾</option>
-            {areasDisponibles.map((area) => (
-              <option key={area} value={area} className="bg-card text-foreground">
-                {area}
+            <option value="todas" className="bg-card text-foreground">
+              Área ({areasConConteo.length}) ▾
+            </option>
+            {areasConConteo.map((area) => (
+              <option key={area.nombre} value={area.nombre} className="bg-card text-foreground">
+                {area.nombre} ({area.count})
               </option>
             ))}
           </select>
@@ -454,10 +476,10 @@ export const ResumenPage: React.FC<ResumenPageProps> = ({
             value={filtroArea}
             onChange={(e) => setFiltroArea(e.target.value)}
           >
-            <option value="todas">Todas</option>
-            {areasDisponibles.map((area) => (
-              <option key={area} value={area}>
-                {area}
+            <option value="todas">Todas ({areasConConteo.length})</option>
+            {areasConConteo.map((area) => (
+              <option key={area.nombre} value={area.nombre}>
+                {area.nombre} ({area.count})
               </option>
             ))}
           </select>
